@@ -8,7 +8,8 @@ linear-memory aligner runs).
         [--args "..."] [-j JOBS]
 
 Each case: a random root sequence evolves down a random binary tree
-(substitutions, insertions and deletions of 1-10 residues per branch);
+(substitutions, insertions and deletions of 1-10 residues per branch;
+--frag: all but the first sequence cut to a random window);
 the true alignment follows every residue back to its root column (an
 inserted residue gets a column of its own).  The alignment is scored
 like HomFam in qualbench.py (SP: fraction of true residue pairs
@@ -80,6 +81,13 @@ def make_case(args, k):
     rng = random.Random(args.seed * 100003 + k)
     alpha = NT if args.dna else AA
     seqs = evolve(rng, alpha, args.nseq, args.len, args.sub, args.indel)
+    if args.frag:
+        # all but the first sequence: a random window of lo..hi residues
+        lo, hi = map(int, args.frag.split(","))
+        for i in range(1, len(seqs)):
+            w = min(len(seqs[i]), rng.randint(lo, hi))
+            start = rng.randint(0, len(seqs[i]) - w)
+            seqs[i] = seqs[i][start:start + w]
     names = [f"s{i}" for i in range(len(seqs))]
     d = os.path.join(SIM, args.set)
     os.makedirs(d, exist_ok=True)
@@ -124,10 +132,11 @@ def main():
     r.add_argument("--sub", type=float, default=0.3)
     r.add_argument("--indel", type=float, default=0.02)
     r.add_argument("--seed", type=int, default=1)
+    r.add_argument("--frag", default="", help="MIN,MAX: sequences 2.. cut to a random window of that many residues")
     r.add_argument("--args", default="")
     r.add_argument("-j", type=int, default=os.cpu_count())
     a = ap.parse_args()
-    a.set = f"{'nt' if a.dna else 'aa'}_n{a.nseq}_l{a.len}_s{a.sub}_i{a.indel}_seed{a.seed}"
+    a.set = f"{'nt' if a.dna else 'aa'}_n{a.nseq}_l{a.len}_s{a.sub}_i{a.indel}_seed{a.seed}" + (f"_frag{a.frag.replace(',', '-')}" if a.frag else "")
     with concurrent.futures.ThreadPoolExecutor(a.j) as ex:
         res = sorted(ex.map(lambda k: run_case(a, k), range(a.cases)))
     for k, s, secs in res:
