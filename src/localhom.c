@@ -79,11 +79,19 @@ localhom **lh_rect_hat3_roundtrip( localhom **t, int norg, int nadd )
 			char infor[100];
 			localhom *q;
 			if( p->opt == -1.0 ) continue;
+#ifdef CMAFFT_UPSTREAM_QUIRKS
 			/* pairlocalalign: "%d %d %d %7.5f %d %d %d %d h" (j absolute) */
 			snprintf( buf, sizeof buf, "%d %d %d %7.5f %d %d %d %d h\n", i, j+norg, p->overlapaa, p->opt,
 			          p->start1, p->end1, p->start2, p->end2 );
 			/* addsingle: readlocalhomtable_one */
 			sscanf( buf, "%d %d %d %lf %d %d %d %d %s", &ii, &jj, &overlapaa, &opt, &start1, &end1, &start2, &end2, infor );
+#else
+			/* the values themselves, not upstream's 5-decimal text */
+			ii = i; jj = j+norg; overlapaa = p->overlapaa; opt = p->opt;
+			start1 = p->start1; end1 = p->end1; start2 = p->start2; end2 = p->end2;
+			infor[0] = 'h'; infor[1] = 0;
+			(void)buf;
+#endif
 			jj -= norg;
 			if( n++ > 0 )
 			{
@@ -237,11 +245,19 @@ localhom **lh_table_hat3_roundtrip( localhom **t, int n )
 			char infor[100];
 			localhom *q;
 			if( p->opt == -1.0 ) continue;
+#ifdef CMAFFT_UPSTREAM_QUIRKS
 			/* tbfast: fprintf( prep, "%d %d %d %7.5f %d %d %d %d %c\n", ... ) */
 			snprintf( buf, sizeof buf, "%d %d %d %7.5f %d %d %d %d %c\n", i, j, p->overlapaa, p->opt/600*5.8,
 			          p->start1, p->end1, p->start2, p->end2, p->korh );
 			/* dvtditr: readlocalhomtable2_half */
 			sscanf( buf, "%d %d %d %lf %d %d %d %d %s", &ii, &jj, &overlapaa, &opt, &start1, &end1, &start2, &end2, infor );
+#else
+			/* the values themselves, not upstream's 5-decimal text */
+			ii = i; jj = j; overlapaa = p->overlapaa; opt = 0.0; (void)opt;   /* q->opt = p->opt below */
+			start1 = p->start1; end1 = p->end1; start2 = p->start2; end2 = p->end2;
+			infor[0] = p->korh; infor[1] = 0;
+			(void)buf;
+#endif
 			if( jj <= ii || ii >= n )
 			{
 				fprintf( stderr, "Check hat3.  The first sequence must be younger than the second one.\n" );
@@ -262,7 +278,11 @@ localhom **lh_table_hat3_roundtrip( localhom **t, int n )
 			q->start2 = start2;
 			q->end1 = end1;
 			q->end2 = end2;
+#ifdef CMAFFT_UPSTREAM_QUIRKS
 			q->opt = ( opt + 0.00 ) / 5.8 * 600;
+#else
+			q->opt = p->opt;   /* /600*5.8 and back is not exact */
+#endif
 			q->overlapaa = overlapaa;
 			q->korh = *infor;
 		}
@@ -575,11 +595,19 @@ localhom **lh_full_hat3_roundtrip( localhom **t, int n )
 			double opt;
 			char infor[100];
 			if( p->opt == -1.0 ) continue;
+#ifdef CMAFFT_UPSTREAM_QUIRKS
 			/* pairlocalalign: "%d %d %d %7.5f %d %d %d %d h" */
 			snprintf( buf, sizeof buf, "%d %d %d %7.5f %d %d %d %d h\n", i, j, p->overlapaa, p->opt,
 			          p->start1, p->end1, p->start2, p->end2 );
 			/* addsingle: readlocalhomtable */
 			sscanf( buf, "%d %d %d %lf %d %d %d %d %s", &ii, &jj, &overlapaa, &opt, &start1, &end1, &start2, &end2, infor );
+#else
+			/* the values themselves, not upstream's 5-decimal text */
+			ii = i; jj = j; overlapaa = p->overlapaa; opt = p->opt;
+			start1 = p->start1; end1 = p->end1; start2 = p->start2; end2 = p->end2;
+			infor[0] = 'h'; infor[1] = 0;
+			(void)buf;
+#endif
 			if( jj <= ii )
 			{
 				fprintf( stderr, "Check hat3.  The first sequence must be younger than the second one.\n" );
