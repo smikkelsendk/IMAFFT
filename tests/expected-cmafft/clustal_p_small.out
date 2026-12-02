@@ -1,0 +1,50 @@
+CLUSTAL format alignment by MAFFT FFT-NS-2 (v7.526)
+
+
+seq1            ----N--SQ------------------PATRNHGPKKLVVQGVETF---VAIEKGVLALR
+seq2            ----N--YQETLTAAP-------------AANHGTVKALQQALGEFPGPVSEE-GSDLGK
+seq3            VHA------RTPAEKK-----LNHGVVGLRPAAWELPLLID--------INSR-------
+seq4            VRAAH--TMRTPFE-------LNLLVVVL---AW-YPTL-----------QSR-------
+seq5            ----N--AQ------------------IATANHGPYKPLVQGPEPF---VTGE----GKR
+seq6            LPAIK--YYRTPFLAVW---------VQAQAREWRMTQINQ-------------GWYVCA
+seq7            ----S--YQDEVFGPT--------------ANYSPKKLEEE---TF---IIEE--ILLTP
+seq8            ----N--AQRENFVPA----------VAAQANYGPKRRCHQAMITF---IIED--ILLTK
+seq9            LPAINNYYERTPFLAVWGAQNLDD-VLHAQAREWRMTFIIQ-------------GWLVCA
+seq10           ----N--YQPTEVGPP----------VGSAAN----KELPQALSEFRGPVETE-GILLGK
+                                                                            
+
+seq1            ---TANKAVEFPG----WATIAQCS-SEGPYFNISY--KTELTGIH--NLV---AGKDEF
+seq2            ILTPANTPTGVID----WSQCDSRV-LHFVIF---Y--KQELRQTH--HHKAFLQAKDKF
+seq3            ---DNLV----RD----WSPYGSGV----------E-NPPILIDLRLVTGTWILYPIDAR
+seq4            ---DLLSYIFGYD----WSPYTSCV-------------PDDLIDL---TGTWILYLI-SE
+seq5            ---YANAAFEPLG----WQTISQCS-SGSPNFAIHYFEKMELTVTH--NLL---AGADSF
+seq6            ---RNISSIEVFS----WSIYHVIE----------W-NPPESTGPR--ILLIILYPKDV-
+seq7            ---NDLTPI---N----WSTLSSTGVTNLPSF---Y--KDGVT--H--NSLWFEAPKDEL
+seq8            ---RKQTPISVFD----WLRLSSTG-GNKPIF---Y--KTELTGSH--NLIGL-APRDEL
+seq9            ---REISSISVFD----WSIYSSIG----------W-NSPILTGTR--TALIILYPIDE-
+seq10           ---PLEEPTGVFDQLTFWSQLESRG-LAGVLF---Y--KTELRGTH--NSKRFLAAKDPF
+                            .    *                                          
+
+seq1            QNVRREAKNLKLGD----SPY-----DAER-----TIDSFPDS-PMRT----SNL----G
+seq2            VVVR----NKMLNK-----------PDAEAYAR-HAIDVFPQN-N----CHTSEDQR---
+seq3            YEPQVEVFLLMLEDLYTASPYLKLMTETRL-----TCDTGPAG-NFFV-----------A
+seq4            FNYQYEGFSLMLEDLYTNSPYLKLMQETR--------STDPAGNNFFV-----------A
+seq5            PGVR----NLMLLD----GPY-----DLNR-----TEDTFCQS-PTRT----GDLSSHDG
+seq6            RVNR----YWMLEF----QPYDPAMQDP-----RMTIDTAPAF-YFEV----AK---FDA
+seq7            KN--------MLLD----HYARR-FKDTEQSTRLITIDPFPQF-AMRVICFHSNDNG--G
+seq8            KDVR----LVMLLD----HVYQ---ADTAQ----YTIDVFPQF-NMRVICVVVNLNG--G
+seq9            RNVR----LWMLES----SPYDPAMLGPDQLDQRPTLDTAPKF-NFRV----AKLHSYSA
+seq10           FNVR----NPMIND-----------PDAERYDQ-HGIDVGPQY-SC---CLVSEDDL---
+                           :                         .                      
+
+seq1            LG-------------LD-PRESI----RAATTDIDMV----VITEEEE---KGAQ----
+seq2            ------------------PRNSD--SHYNSTLEIDILSP--AETEAIN---KGQEQYAQ
+seq3            PHQAMSCNDLFGLVNAEKPHEAI--SPWPTTNDRE------RITRLGNVVQVGAL----
+seq4            PAQAFDCNNDVGEVNADAPHEAF--RPWKTT--IH------MITRLFNVVQGGAA----
+seq5            LS-------------ADGPLEEI----RFATPDIDGE----AGTEHEN---KTAQ----
+seq6            PQ-----------GKMNKPREASP---SGSFSDLHNA----QLNFTLN--NKGAL----
+seq7            PS-------------AELGRESK----FAWTTDILMEAHAPAINESSHI-NKGAQ----
+seq8            PS-------------AQLGREKKNVSIYAKTCESGMENH--KINESEH---KGAQ----
+seq9            PQP---------LDAIN-PREAI------SYSDME--------NITLN--NKGAL----
+seq10           ------------------PDESI--HHSNST--PDILSH--VITEAID---KGQENYAQ
+                                    :                      .   .           

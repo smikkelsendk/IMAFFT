@@ -1,0 +1,161 @@
+fftns1_p_small	--retree 1 $D/p_small.fa
+fftns2_p_small	$D/p_small.fa
+fftns2_p_med	$D/p_med.fa
+fftns2_p_large	$D/p_large.fa
+fftns2_p_long	$D/p_long.fa
+fftnsi_p_small	--maxiterate 1000 $D/p_small.fa
+fftnsi_p_med	--maxiterate 1000 $D/p_med.fa
+fftnsi2_p_med	--maxiterate 2 $D/p_med.fa
+nwns_p_med	--retree 2 --nofft $D/p_med.fa
+nwnsi_p_small	--retree 2 --nofft --maxiterate 1000 $D/p_small.fa
+linsi_p_tiny	--localpair --maxiterate 1000 $D/p_tiny.fa
+linsi_p_small	--localpair --maxiterate 1000 $D/p_small.fa
+linsi_p_med	--localpair --maxiterate 1000 $D/p_med.fa
+linsi_p_diverged	--localpair --maxiterate 1000 $D/p_diverged.fa
+lins1_p_small	--localpair $D/p_small.fa
+ginsi_p_small	--globalpair --maxiterate 1000 $D/p_small.fa
+ginsi_p_diverged	--globalpair --maxiterate 1000 $D/p_diverged.fa
+gins1_p_small	--globalpair $D/p_small.fa
+einsi_p_flanked	--genafpair --ep 0 --maxiterate 1000 $D/p_flanked.fa
+auto_p_small	--auto $D/p_small.fa
+auto_p_large	--auto $D/p_large.fa
+parttree_p_large	--parttree $D/p_large.fa
+dpparttree_p_large	--dpparttree $D/p_large.fa
+fftns2_rhodopsin	$D/rhodopsin.fa
+fftnsi_rhodopsin	--maxiterate 1000 $D/rhodopsin.fa
+linsi_rhodopsin	--localpair --maxiterate 1000 $D/rhodopsin.fa
+ginsi_rhodopsin	--globalpair --maxiterate 1000 $D/rhodopsin.fa
+fftns2_d_small	$D/d_small.fa
+fftns2_d_med	$D/d_med.fa
+fftns2_d_long	$D/d_long.fa
+fftnsi_d_med	--maxiterate 1000 $D/d_med.fa
+linsi_d_small	--localpair --maxiterate 1000 $D/d_small.fa
+ginsi_d_small	--globalpair --maxiterate 1000 $D/d_small.fa
+auto_d_med	--auto $D/d_med.fa
+kimura_d_small	--kimura 1 $D/d_small.fa
+adjdir_d_revcomp	--adjustdirection $D/d_revcomp.fa
+adjdiracc_d_revcomp	--adjustdirectionaccurately $D/d_revcomp.fa
+rna_lower	$D/r_lower.fa
+rna_lower_preserve	--preservecase $D/r_lower.fa
+bl45_p_small	--bl 45 $D/p_small.fa
+bl80_p_small	--bl 80 $D/p_small.fa
+jtt_p_small	--jtt 200 $D/p_small.fa
+tm_p_small	--tm 200 $D/p_small.fa
+opep_p_small	--op 2.0 --ep 0.2 $D/p_small.fa
+amino_forced	--amino $D/p_small.fa
+nuc_forced	--nuc $D/d_small.fa
+sixmer_p_med	--6merpair $D/p_med.fa
+unweight_p_small	--localpair --maxiterate 1000 --unweight $D/p_small.fa
+reorder_p_med	--reorder $D/p_med.fa
+reorder_linsi_p_small	--reorder --localpair --maxiterate 1000 $D/p_small.fa
+add_p	--add $D/add_new.fa $D/add_base.aln
+add_keeplen_p	--add $D/add_new.fa --keeplength $D/add_base.aln
+addfrag_p	--addfragments $D/add_frags.fa $D/add_base.aln
+addfrag_keeplen_p	--addfragments $D/add_frags.fa --keeplength $D/add_base.aln
+addlong_p	--addlong $D/add_new.fa $D/add_base.aln
+addfull_p	--addfull $D/add_new.fa $D/add_base.aln
+clustal_p_small	--clustalout $D/p_small.fa
+phylip_p_small	--phylipout $D/p_small.fa
+linelen_p_small	--linelength 100 $D/p_small.fa
+edge_single	$D/e_single.fa
+edge_identical	$D/e_identical.fa
+edge_short	$D/e_short.fa
+edge_messy	$D/e_messy.fa
+edge_messy_anysymbol	--anysymbol $D/e_messy.fa
+edge_dna_ambig	$D/e_dna_ambig.fa
+edge_linsi_identical	--localpair --maxiterate 1000 $D/e_identical.fa
+large_p_large	--large $D/p_large.fa
+large_d_med	--large $D/d_med.fa
+memsavetree_p_med	--memsavetree --retree 1 $D/p_med.fa
+retree0_p_med	--retree 0 --reorder $D/p_med.fa
+retree0_linsi_p_small	--retree 0 --localpair --clustalout --reorder $D/p_small.fa
+retree0_add_p	--retree 0 --add $D/add_new.fa $D/add_base.aln
+retree0_addfrag_p	--retree 0 --addfragments $D/add_frags.fa $D/add_base.aln
+treeout_fftns2_p_med	--treeout $D/p_med.fa
+treeout_fftns1_p_med	--treeout --retree 1 $D/p_med.fa
+treeout_fftnsi_p_med	--treeout --maxiterate 2 $D/p_med.fa
+treeout_linsi_p_small	--treeout --localpair --maxiterate 2 $D/p_small.fa
+treeout_ginsi_p_small	--treeout --globalpair $D/p_small.fa
+treeout_large_p_large	--treeout --large $D/p_large.fa
+treeout_retree0_p_med	--treeout --retree 0 $D/p_med.fa
+treeout_messy	--treeout $D/e_messy.fa
+aamatrix_square_p_small	--aamatrix $D/aamtx_square.txt $D/p_small.fa
+aamatrix_freq_fftnsi	--aamatrix $D/aamtx_freq.txt --maxiterate 2 $D/p_med.fa
+aamatrix_norescale_linsi	--aamatrix $D/aamtx_norescale.txt --localpair --maxiterate 2 $D/p_small.fa
+aamatrix_clustal_dna	--aamatrix $D/aamtx_square.txt --clustalout $D/d_small.fa
+add_linsi_p	--add $D/add_new.fa --localpair --maxiterate 1000 $D/add_base.aln
+add_ginsi_p	--add $D/add_new.fa --globalpair --maxiterate 2 $D/add_base.aln
+add_eins1_p	--add $D/add_new.fa --genafpair $D/add_base.aln
+add_lins1_keeplen_p	--add $D/add_new.fa --localpair --keeplength $D/add_base.aln
+addfrag_linsi_p	--addfragments $D/add_frags.fa --localpair --maxiterate 1000 $D/add_base.aln
+addfrag_6mer_p	--addfragments $D/add_frags.fa --6merpair $D/add_base.aln
+addfrag_lins1_keeplen_p	--addfragments $D/add_frags.fa --localpair --keeplength $D/add_base.aln
+add_mapout_p	--add $D/add_new.fa --mapout $D/add_base.aln
+add_linsi_mapout_p	--add $D/add_new.fa --localpair --mapout $D/add_base.aln
+addfrag_mapout_p	--addfragments $D/add_frags.fa --mapout $D/add_base.aln
+addfrag_6mer_mapout_p	--addfragments $D/add_frags.fa --6merpair --mapout $D/add_base.aln
+merge_p	--merge $D/merge_p.tab $D/merge_p.fa
+merge_fftnsi_p	--merge $D/merge_p.tab --maxiterate 1000 $D/merge_p.fa
+merge_linsi_p	--merge $D/merge_p.tab --localpair --maxiterate 1000 $D/merge_p.fa
+merge_ginsi_preserve_p	--merge $D/merge_p_preserve.tab --globalpair --maxiterate 1000 $D/merge_p.fa
+merge_preserve_p	--merge $D/merge_p_preserve.tab --clustalout $D/merge_p.fa
+merge_auto_d	--merge $D/merge_d.tab --auto $D/merge_d.fa
+merge_retree1_d	--merge $D/merge_d.tab --retree 1 --reorder $D/merge_d.fa
+add_large_p	--large --add $D/add_new.fa $D/add_base.aln
+add_memsavetree_keeplen_p	--memsavetree --add $D/add_new.fa --keeplength --retree 1 $D/add_base.aln
+gins1_unalign_p	--globalpair --unalignlevel 0.8 $D/p_med.fa
+gins1_unalign_rhodopsin	--globalpair --unalignlevel 0.3 $D/rhodopsin.fa
+gins1_unalign_d	--globalpair --unalignlevel 0.5 --clustalout $D/d_small.fa
+ginsi_unalign_p	--globalpair --maxiterate 1000 --unalignlevel 0.8 $D/p_small.fa
+ginsi_unalign1_rhodopsin	--globalpair --maxiterate 2 --unalignlevel 1.0 $D/rhodopsin.fa
+allowshift_gins1_p	--globalpair --allowshift $D/p_med.fa
+allowshift_ginsi_rhodopsin	--globalpair --allowshift --maxiterate 1000 $D/rhodopsin.fa
+shiftpenalty_ginsi_p	--globalpair --shiftpenalty 5 --unalignlevel 0 --maxiterate 2 $D/p_small.fa
+merge_single_duptable	--merge $D/merge_dup.tab $D/e_single.fa
+merge_dup_p	--merge $D/merge_dup.tab $D/merge_p.fa
+retree0_add_anysym_keeplen_p	--retree 0 --anysymbol --keeplength --add $D/add_new.fa $D/add_base.aln
+addfull_allgap_base	--addfull $D/add_new.fa $D/allgap_base.aln
+addfrag_allgap_base	--localpair --addfragments $D/add_new.fa $D/allgap_base.aln
+gep_fmodel_gins1_d	--gep 0.3 --fmodel --globalpair --maxiterate 0 $D/dna_nog.fa
+gep_fmodel_ginsi_d	--gep 0.3 --fmodel --globalpair --maxiterate 1000 $D/dna_nog.fa
+gep_stale_tree_d	--gep 1.0 --globalpair --maxiterate 0 $D/gep_tiny1.fa
+gep_nomin_tree_d	--gep 1.0 --globalpair --maxiterate 0 $D/gep_tiny2.fa
+gep_freedrow_tree_d	--gep 1.0 --globalpair --maxiterate 0 $D/gep_tiny3.fa
+gep_leafdup_tree_d	--gep 1.0 --globalpair --maxiterate 0 $D/gep_tiny153.fa
+addprofile_p	--addprofile $D/prof_tiny.aln $D/add_base.aln
+addprofile_keeplen_p	--addprofile $D/prof_tiny.aln --keeplength $D/add_base.aln
+addprofile_fftnsi_p	--addprofile $D/prof_tiny.aln --maxiterate 2 $D/add_base.aln
+addprofile_large_p	--addprofile $D/prof_tiny.aln --large $D/add_base.aln
+addprofile_ginsi_p	--addprofile $D/prof_tiny.aln --globalpair --maxiterate 2 $D/add_base.aln
+addprofile_linsi_p	--addprofile $D/prof_small.aln --localpair --maxiterate 1000 $D/add_base.aln
+addprofile_notclade_p	--addprofile $D/prof_small.aln $D/add_base.aln
+addprofile_unaligned_p	--addprofile $D/prof_unaligned.aln $D/add_base.aln
+gep_unequal_refine_d	--gep 1.0 --retree 1 --globalpair --unalignlevel 0 --maxiterate 2 $D/gep_unequal.fa
+large_iter_keeplen_p	--large --maxiterate 2 --keeplength --add $D/prof_small.aln $D/add_base.aln
+gep_addprofile_stale_d	--lop -3.0 --gep 1.0 --globalpair --maxiterate 1000 --addprofile $D/gep_prof_add.fa $D/gep_prof_base.fa
+quiet_error	--quiet --bl 99 $D/p_small.fa
+thread_many	--thread 100000 $D/p_small.fa
+strict_empty	$D/strict/empty.fa
+strict_noheader	$D/strict/noheader.fa
+strict_text_before	$D/strict/text_before.fa
+strict_empty_record	$D/strict/empty_record.fa
+strict_gaps_only	$D/strict/gaps_only.fa
+strict_digits	$D/strict/digits.fa
+strict_nul	$D/strict/nul.fa
+strict_add_symbol	--add $D/strict/add_bad.fa $D/prof_small.aln
+strict_op_junk	--op 1.5x $D/p_small.fa
+strict_ep_negative	--ep -0.5 $D/p_small.fa
+strict_ep_junk	--ep abc $D/p_small.fa
+strict_lop_junk	--localpair --lop abc $D/p_small.fa
+strict_kappa_junk	--kappa 2x $D/d_small.fa
+strict_mixed_range	--mixedlinkage 1.5 $D/p_small.fa
+strict_partsize_zero	--parttree --partsize 0 $D/p_large.fa
+strict_shiftpenalty	--globalpair --shiftpenalty x $D/p_small.fa
+strict_linelength_neg	--linelength -5 $D/p_small.fa
+strict_merge_junk	--merge $D/strict/merge_junk.tab $D/merge_p.fa
+strict_merge_comma	--merge $D/strict/merge_comma.tab $D/merge_p.fa
+strict_merge_unaligned	--merge $D/strict/merge_unaligned.tab $D/strict/merge_unaligned.fa
+strict_merge_notbranch	--bl 30 --gep 0.3 --merge $D/strict/merge_notbranch.tab $D/strict/merge_notbranch.fa
+strict_aamatrix_missing	--aamatrix $D/strict/no_such_matrix.txt $D/p_small.fa
+strict_aamatrix_short	--aamatrix $D/strict/aamtx_short.txt $D/p_small.fa
+strict_aamatrix_asym	--aamatrix $D/strict/aamtx_asym.txt $D/p_small.fa

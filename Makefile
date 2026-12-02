@@ -29,6 +29,15 @@ all: $(BUILD)/cmafft
 $(BUILD)/cmafft: $(OBJ)
 	$(CC) -o $@ $(OBJ) $(LDFLAGS) $(LDLIBS)
 
+# cmafft-compat: built with CMAFFT_UPSTREAM_QUIRKS, i.e. upstream's
+# behaviour where cmafft deliberately differs (docs/PLAN.md, "Quality").
+# The tests against upstream (test, quick, check, realcheck) run it, so
+# they still check all the code the two builds share.
+COMPAT  = $(BUILD)/cmafft-compat
+UOBJ    = $(SRC:src/%.c=$(BUILD)/uobj/%.o)
+$(COMPAT): $(UOBJ)
+	$(CC) -o $@ $(UOBJ) $(LDFLAGS) $(LDLIBS)
+
 $(BUILD)/obj/%.o: src/%.c src/*.h
 	@mkdir -p $(dir $@)
 	$(CC) $(MYCFLAGS) -c -o $@ $<
@@ -46,11 +55,25 @@ $(BUILD)/win/cmafft.exe: $(SRC) src/*.h
 bundles:
 	python3 -I tools/mkbundle.py
 
-test: $(BUILD)/cmafft
-	tests/run_tests.sh -k "$$(cat tests/supported_cases)" $(BUILD)/cmafft
+test: $(COMPAT)
+	tests/run_tests.sh -k "$$(cat tests/supported_cases)" $(COMPAT)
 
-test-all: $(BUILD)/cmafft
-	tests/run_tests.sh $(BUILD)/cmafft
+test-all: $(COMPAT)
+	tests/run_tests.sh $(COMPAT)
+
+# selftest: cmafft itself against its own recorded outputs
+# (tests/expected-cmafft/, written by `make selftest-generate` after a
+# deliberate change); threadcheck: --thread 4 must give cmafft's own
+# single-threaded output.
+selftest: $(BUILD)/cmafft
+	tests/run_tests.sh -e tests/expected-cmafft $(BUILD)/cmafft
+
+selftest-generate: $(BUILD)/cmafft
+	tests/run_tests.sh -g -e tests/expected-cmafft $(BUILD)/cmafft
+
+THREADSETS ?= m1 m2 m3 m4add m5 m8large m8addpair m8fragpair m10merge m11profile
+threadcheck: $(BUILD)/cmafft
+	for s in $(THREADSETS); do python3 -I tools/fuzz_compare.py -n $(QUICKN) -s 1 --options $$s --oracle self --thread 4 --max-size $(QUICKMAX) || exit 1; done
 
 # Differential tests: new modules vs. the pristine upstream code in
 # mafft-upstream/core (built here with upstream's own flags).
@@ -101,30 +124,35 @@ QUICKSETS ?= m1 m2 m3 m4add m4frag m4dir m4any m4auto m5 m8large m8retree m8tree
 QUICKN ?= 30
 QUICKK ?= .
 QUICKMAX ?= 20000
-quick: $(BUILD)/cmafft
-	tests/run_tests.sh -k '$(QUICKK)' $(BUILD)/cmafft
-	for s in $(QUICKSETS); do python3 -I tools/fuzz_compare.py -n $(QUICKN) -s 1 --options $$s --max-size $(QUICKMAX) || exit 1; done
-	python3 -I tools/fuzz_compare.py -n $(QUICKN) -s 1 --options $(firstword $(QUICKSETS)) --thread 4 --max-size $(QUICKMAX)
+quick: $(COMPAT) $(BUILD)/cmafft
+	tests/run_tests.sh -k '$(QUICKK)' $(COMPAT)
+	for s in $(QUICKSETS); do CMAFFT=$(COMPAT) python3 -I tools/fuzz_compare.py -n $(QUICKN) -s 1 --options $$s --max-size $(QUICKMAX) || exit 1; done
+	CMAFFT=$(COMPAT) python3 -I tools/fuzz_compare.py -n $(QUICKN) -s 1 --options $(firstword $(QUICKSETS)) --thread 4 --max-size $(QUICKMAX)
+	tests/run_tests.sh -k '$(QUICKK)' -e tests/expected-cmafft $(BUILD)/cmafft
+	$(MAKE) --no-print-directory threadcheck QUICKN=10
 
 # gate: once per set of features / optimisations, before calling it done.
 gate: check realcheck
 
 # everything but real data: regression cases, differential tests, random cases
-check: $(BUILD)/cmafft
+check: $(COMPAT) $(BUILD)/cmafft
 	$(MAKE) --no-print-directory test
 	$(MAKE) --no-print-directory unit
-	python3 -I tools/fuzz_compare.py -n 100 -s $$RANDOM && python3 -I tools/fuzz_compare.py -n 100 -s $$RANDOM --options m2 && python3 -I tools/fuzz_compare.py -n 100 -s $$RANDOM --options m3
-	for s in m4add m4frag m4dir m4any m4auto m5 m8large m8retree m8treeout m8aamatrix m8addpair m8fragpair m8mapout m10merge m10largeadd m10unalign; do python3 -I tools/fuzz_compare.py -n 50 -s $$RANDOM --options $$s || exit 1; done
-	for s in m1 m2 m3 m4add m5 m8large m8addpair m8fragpair m10merge; do python3 -I tools/fuzz_compare.py -n 50 -s $$RANDOM --options $$s --thread 4 || exit 1; done
+	$(MAKE) --no-print-directory selftest
+	export CMAFFT=$(COMPAT); python3 -I tools/fuzz_compare.py -n 100 -s $$RANDOM && python3 -I tools/fuzz_compare.py -n 100 -s $$RANDOM --options m2 && python3 -I tools/fuzz_compare.py -n 100 -s $$RANDOM --options m3
+	export CMAFFT=$(COMPAT); for s in m4add m4frag m4dir m4any m4auto m5 m8large m8retree m8treeout m8aamatrix m8addpair m8fragpair m8mapout m10merge m10largeadd m10unalign; do python3 -I tools/fuzz_compare.py -n 50 -s $$RANDOM --options $$s || exit 1; done
+	export CMAFFT=$(COMPAT); for s in m1 m2 m3 m4add m5 m8large m8addpair m8fragpair m10merge; do python3 -I tools/fuzz_compare.py -n 50 -s $$RANDOM --options $$s --thread 4 || exit 1; done
+	$(MAKE) --no-print-directory threadcheck QUICKN=50
 
 # Real data (M7): BAliBASE 3 x all modes, byte identity with upstream at
-# cmafft --thread 0 and 4.  Needs `python3 -I tools/realbench.py fetch`
-# once; upstream outputs are cached in bench/out/ref/.
+# cmafft-compat --thread 0 and 4.  Needs `python3 -I tools/realbench.py
+# fetch` once; upstream outputs are cached in bench/out/ref/.  Alignment
+# quality of cmafft itself: tools/qualbench.py.
 REALJOBS ?= 16
-realcheck: $(BUILD)/cmafft
-	python3 -I tools/realbench.py run --suite balibase --threads 0,4 --no-time -j $(REALJOBS)
+realcheck: $(COMPAT)
+	CMAFFT=$(COMPAT) python3 -I tools/realbench.py run --suite balibase --threads 0,4 --no-time -j $(REALJOBS)
 
 clean:
-	rm -rf $(BUILD)/obj $(BUILD)/cmafft
+	rm -rf $(BUILD)/obj $(BUILD)/uobj $(BUILD)/cmafft $(COMPAT)
 
-.PHONY: all windows bundles test test-all unit quick gate check realcheck clean
+.PHONY: all windows bundles test test-all selftest selftest-generate threadcheck unit quick gate check realcheck clean

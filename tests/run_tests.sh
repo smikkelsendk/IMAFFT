@@ -6,6 +6,8 @@
 #   -g        generate: write tests/expected/ from MAFFT_COMMAND (the oracle)
 #   -j N      run N cases in parallel (default: number of CPUs)
 #   -k REGEX  only run cases whose name matches REGEX
+#   -e DIR    expected outputs in DIR instead of tests/expected (with -g:
+#             write them there; strict_* cases are included then)
 #   -v        print a diff for failing cases
 #
 # MAFFT_COMMAND defaults to ./build/cmafft.  Every case is run with
@@ -20,9 +22,10 @@ export LC_ALL=C
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
 
-generate=0 jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4) filter=. verbose=0
-while getopts "gj:k:v" o; do
+expdir= generate=0 jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4) filter=. verbose=0
+while getopts "e:gj:k:v" o; do
 	case $o in
+	e) expdir=$(cd "$OPTARG" 2>/dev/null && pwd || { mkdir -p "$OPTARG" && cd "$OPTARG" && pwd; }) ;;
 	g) generate=1 ;;
 	j) jobs=$OPTARG ;;
 	k) filter=$OPTARG ;;
@@ -33,7 +36,8 @@ done
 shift $((OPTIND - 1))
 cmd=${1:-$root/build/cmafft}
 
-if [ $generate = 1 ]; then outdir=$here/expected; else outdir=$here/out; fi
+[ -n "$expdir" ] || expdir=$here/expected
+if [ $generate = 1 ]; then outdir=$expdir; else outdir=$here/out; fi
 mkdir -p "$outdir"
 export D=$here/data CMD=$cmd OUTDIR=$outdir
 
@@ -73,7 +77,8 @@ export -f run_case
 
 grep -vE '^[[:space:]]*(#|$)' "$here/cases.txt" |
 	sed -E 's/^[[:space:]]*([^ |]+)[[:space:]]*\|[[:space:]]*(.*)$/\1'"$(printf '\t')"'\2/' |
-	awk -F'\t' -v f="$filter" -v g=$generate '$1 ~ f && !( g && $1 ~ /^strict_/ )' >"$outdir/.cases"
+	awk -F'\t' -v f="$filter" -v g=$generate -v up=$([ "$expdir" = "$here/expected" ] && echo 1 || echo 0) \
+	    '$1 ~ f && !( g && up && $1 ~ /^strict_/ )' >"$outdir/.cases"
 
 ncase=$(wc -l <"$outdir/.cases")
 echo "running $ncase cases with $cmd ($jobs parallel)"
@@ -89,7 +94,7 @@ fi
 pass=0 fail=0 failed=()
 total_ref=0 total_new=0
 while IFS=$'\t' read -r name args; do
-	exp=$here/expected
+	exp=$expdir
 	treeok=1
 	if [ -e "$exp/$name.tree" ] || [ -e "$outdir/$name.tree" ]; then
 		cmp -s "$exp/$name.tree" "$outdir/$name.tree" || treeok=0

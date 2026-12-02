@@ -6,7 +6,8 @@
 Generates random inputs (protein or nucleotide, varying size, divergence,
 length, input gaps, short sequences) and random option combinations from
 the chosen SET, runs both programs and reports any difference in stdout or
-exit status.  cmafft refuses some input upstream accepts (status 2, no
+exit status.  --oracle self compares cmafft with its own --thread 0 run
+instead of upstream (for cmafft's deliberate departures).  cmafft refuses some input upstream accepts (status 2, no
 output; see src/validate.h): such a case counts as REJECT, not DIFF, and
 its reason is printed.  With --thread N, cmafft (only) runs with --thread N: its
 output must not depend on the thread count.  Failing inputs are kept in build/fuzz/ for reproduction.
@@ -33,6 +34,7 @@ CACHE = os.path.join(ROOT, "build", "fuzz_cache")
 TIMEOUT = 600
 NEW_EXTRA = []   # --thread N for cmafft only
 USE_CACHE = [True]
+SELF_ORACLE = [False]   # --oracle self: cmafft --thread 0 is the reference
 EXPORT = [None]   # --export DIR: write cached cases as a standalone test bundle
 CACHE_ONLY = [False]   # --cache-only: never run the oracle (other platforms)
 PACK = [None]          # --pack FILE: append the cache stems used, one per line
@@ -498,7 +500,12 @@ def one(case):
     path = os.path.join(OUT, f"{optset}_{seed}.fa")   # unique across concurrent runs
     with open(path, "w") as f:
         f.write(text)
-    ref = ref_run(opts, text, addtext, [REF] + opts + [path])
+    if SELF_ORACLE[0]:
+        # cmafft's own single-threaded result; .tree/.map files are moved
+        # into the output by run(), so the two runs do not see each other's
+        ref = run([NEW, "--thread", "0"] + opts + [path])
+    else:
+        ref = ref_run(opts, text, addtext, [REF] + opts + [path])
     if ref[0] in ("timeout", "nocache"):  # too slow for the oracle / not in the cache
         os.remove(path)
         if extra:
@@ -534,6 +541,8 @@ def main():
     ap.add_argument("-j", type=int, default=os.cpu_count())
     ap.add_argument("--options", default="m1", choices=sorted(OPTION_SETS))
     ap.add_argument("--thread", type=int, default=None)
+    ap.add_argument("--oracle", choices=["upstream", "self"], default="upstream",
+                    help="self: compare with cmafft --thread 0 (thread determinism of cmafft's own behaviour)")
     ap.add_argument("--no-cache", action="store_true", help="always run the oracle")
     ap.add_argument("--cache-only", action="store_true",
                     help="never run the oracle; cases not in the cache are skipped (other platforms)")
@@ -559,6 +568,7 @@ def main():
     PACK[0] = a.pack
     if a.thread is not None:
         NEW_EXTRA[:] = ["--thread", str(a.thread)]
+    SELF_ORACLE[0] = a.oracle == "self"
     os.makedirs(OUT, exist_ok=True)
     cases = [(i, a.s * 1000003 + i, a.options) for i in range(a.n)]
     fails = skipped = big = nocache = rejected = 0

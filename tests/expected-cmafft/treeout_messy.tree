@@ -1,0 +1,10 @@
+== e_messy.fa.tree
+((
+1_first_seq_with_spaces
+:0.11380,
+2_second_pipe_id
+:0.11380):0.00092,(
+3_third
+:0.06606,
+4_fourth__semi
+:0.06606):0.04866);

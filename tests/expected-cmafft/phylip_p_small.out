@@ -1,0 +1,56 @@
+ 10 239
+seq1       ----N--SQ- ---------- -------PAT RNHGPKKLVV QGVETF---V
+seq2       ----N--YQE TLTAAP---- ---------A ANHGTVKALQ QALGEFPGPV
+seq3       VHA------R TPAEKK---- -LNHGVVGLR PAAWELPLLI D--------I
+seq4       VRAAH--TMR TPFE------ -LNLLVVVL- --AW-YPTL- ----------
+seq5       ----N--AQ- ---------- -------IAT ANHGPYKPLV QGPEPF---V
+seq6       LPAIK--YYR TPFLAVW--- ------VQAQ AREWRMTQIN Q---------
+seq7       ----S--YQD EVFGPT---- ---------- ANYSPKKLEE E---TF---I
+seq8       ----N--AQR ENFVPA---- ------VAAQ ANYGPKRRCH QAMITF---I
+seq9       LPAINNYYER TPFLAVWGAQ NLDD-VLHAQ AREWRMTFII Q---------
+seq10      ----N--YQP TEVGPP---- ------VGSA AN----KELP QALSEFRGPV
+
+           AIEKGVLALR ---TANKAVE FPG----WAT IAQCS-SEGP YFNISY--KT
+           SEE-GSDLGK ILTPANTPTG VID----WSQ CDSRV-LHFV IF---Y--KQ
+           NSR------- ---DNLV--- -RD----WSP YGSGV----- -----E-NPP
+           QSR------- ---DLLSYIF GYD----WSP YTSCV----- --------PD
+           TGE----GKR ---YANAAFE PLG----WQT ISQCS-SGSP NFAIHYFEKM
+           ----GWYVCA ---RNISSIE VFS----WSI YHVIE----- -----W-NPP
+           IEE--ILLTP ---NDLTPI- --N----WST LSSTGVTNLP SF---Y--KD
+           IED--ILLTK ---RKQTPIS VFD----WLR LSSTG-GNKP IF---Y--KT
+           ----GWLVCA ---REISSIS VFD----WSI YSSIG----- -----W-NSP
+           ETE-GILLGK ---PLEEPTG VFDQLTFWSQ LESRG-LAGV LF---Y--KT
+
+           ELTGIH--NL V---AGKDEF QNVRREAKNL KLGD----SP Y-----DAER
+           ELRQTH--HH KAFLQAKDKF VVVR----NK MLNK------ -----PDAEA
+           ILIDLRLVTG TWILYPIDAR YEPQVEVFLL MLEDLYTASP YLKLMTETRL
+           DLIDL---TG TWILYLI-SE FNYQYEGFSL MLEDLYTNSP YLKLMQETR-
+           ELTVTH--NL L---AGADSF PGVR----NL MLLD----GP Y-----DLNR
+           ESTGPR--IL LIILYPKDV- RVNR----YW MLEF----QP YDPAMQDP--
+           GVT--H--NS LWFEAPKDEL KN-------- MLLD----HY ARR-FKDTEQ
+           ELTGSH--NL IGL-APRDEL KDVR----LV MLLD----HV YQ---ADTAQ
+           ILTGTR--TA LIILYPIDE- RNVR----LW MLES----SP YDPAMLGPDQ
+           ELRGTH--NS KRFLAAKDPF FNVR----NP MIND------ -----PDAER
+
+           -----TIDSF PDS-PMRT-- --SNL----G LG-------- -----LD-PR
+           YAR-HAIDVF PQN-N----C HTSEDQR--- ---------- --------PR
+           -----TCDTG PAG-NFFV-- ---------A PHQAMSCNDL FGLVNAEKPH
+           -------STD PAGNNFFV-- ---------A PAQAFDCNND VGEVNADAPH
+           -----TEDTF CQS-PTRT-- --GDLSSHDG LS-------- -----ADGPL
+           ---RMTIDTA PAF-YFEV-- --AK---FDA PQ-------- ---GKMNKPR
+           STRLITIDPF PQF-AMRVIC FHSNDNG--G PS-------- -----AELGR
+           ----YTIDVF PQF-NMRVIC VVVNLNG--G PS-------- -----AQLGR
+           LDQRPTLDTA PKF-NFRV-- --AKLHSYSA PQP------- --LDAIN-PR
+           YDQ-HGIDVG PQY-SC---C LVSEDDL--- ---------- --------PD
+
+           ESI----RAA TTDIDMV--- -VITEEEE-- -KGAQ----
+           NSD--SHYNS TLEIDILSP- -AETEAIN-- -KGQEQYAQ
+           EAI--SPWPT TNDRE----- -RITRLGNVV QVGAL----
+           EAF--RPWKT T--IH----- -MITRLFNVV QGGAA----
+           EEI----RFA TPDIDGE--- -AGTEHEN-- -KTAQ----
+           EASP---SGS FSDLHNA--- -QLNFTLN-- NKGAL----
+           ESK----FAW TTDILMEAHA PAINESSHI- NKGAQ----
+           EKKNVSIYAK TCESGMENH- -KINESEH-- -KGAQ----
+           EAI------S YSDME----- ---NITLN-- NKGAL----
+           ESI--HHSNS T--PDILSH- -VITEAID-- -KGQENYAQ
+

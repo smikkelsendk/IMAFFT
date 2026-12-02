@@ -1,0 +1,128 @@
+CLUSTAL format alignment by MAFFT G-INS-1 (v7.526)
+
+
+seq1            cc-tcttcgg----cgagggattcgcagagtatgagtattcttgcgcc-gtacccgtctc
+seq2            ccgtcatcgg----cgagggataggcagaa---aaaaattctgtagctcaactctgcctc
+seq3            g-----cttg----tatatcatgggtcacccgcgacgag----------cttcgttcctc
+seq4            a-----ctag----tggagggttagcacgtaacgacgcg----------agctttactat
+seq5            c-----ctag----tagagggttggcacgtag-atcgcg----------agctttactat
+seq6            cg-ttgtctg----tgaagggttagaaatcgagacggcg----------acgtgaccata
+seq7            t-----ccac----tagagggttgtcacgtaacgacgcg----------acctttgctat
+seq8            cg-tccgagg----taaaggaacaaa----tcataacaaaatggcgccttcgaacatctg
+seq9            gg-tcggagg----taaaggaatcgagggttcagaagactctcgcgccctcgcacaactg
+seq10           ctgtcatcgg----cgagcgatagccagaacacaggtattctctagct---ctccgcctc
+seq11           ag-tcggaggacgatgaaggaattga------tgaagccgttggagcctttgagtaaccc
+seq12           cg-tcggcag----tagctgattggaagaaaacctggggc---------gtttgcccatc
+                              ..    .                                       
+
+seq1            tta-ttcactgtcgccgtacgctgaagggaagcttctactaacactattaa-ggagcgag
+seq2            tga-ttctttgtcacc---gcagaaagcggcatcttcactaacactatcga-ggagccag
+seq3            tta--gtccgtt---ttaagatagcacgaatttcgacgtc-----tcccca-atagcctc
+seq4            tcc--accttattacttaatagagcacgaaattcgccgggt---atccccatgaggcgca
+seq5            tcg-aactgtttgactccagctagcccgaacttcgaagta-----tgtcca-atagcacc
+seq6            tta-gcctgtctcacttaagatagcactgaaacttcc--------tccccg-agagcctc
+seq7            tcg--accctttgactccatatggcccgaatttctacgtat---ctgacca-atagccac
+seq8            ttg-ga---agttacttacaaggtcgcagtaccactcttacagatactccc-gtagtgcc
+seq9            tgg-gactaagtgactgacaaggtcgcagaaccacgcttactgattctcct-agagacac
+seq10           tga-ttctttggcacctaattagacagcggcatcttcgctaacactatcaa-ggagcgag
+seq11           ttgagactcactaacttacaagggcgcggagacggtcct----atactcgc-agcgcctg
+seq12           tct-gaatatcagtcaaaaattggcagatacacttctactaatacgcccca-agagcctc
+                *                               .               .   .  *    
+
+seq1            cgcgtacaactattgggatcct---actttgctga-aat--------tatccacccta-c
+seq2            agcg--ggcttaacgacgactt---actcttattt-tgcggcacttctaagcaacctg-t
+seq3            g--------taattcagttgtt---attgccactt--gcaatagt--taccaccaata-c
+seq4            a--------ttatcagtccatc--------cactt--ggaatagt--tatcgccaataca
+seq5            g--------tcattggtcagtttg------cactc--ggactact--taacgcgagta-g
+seq6            ga-----atttatcgatgattt--------aactt--gttaaagt--taaaagcaata-c
+seq7            t--------tcattggtcgcttagtagcttcactt--gaattgcc--taacgc--gta-g
+seq8            g--------tgtattgagataaactgctcaagcttcagcagtgaa--taccatcg--tcg
+seq9            g--------tctttggatacg----gcgttagctgcccctgtaaa--tactatcg--tcc
+seq10           agcg--cggttaacgacgactt---actcttattg-agcggtacttctaagagacctg-t
+seq11           g--------tatttcaatact----gcaagagcggctgaagtgca--tacccacaattcg
+seq12           a--------taattaagtatcccgtgctctagctccagaagtact--aaccaacattg-g
+                         .   . .                .               *           
+
+seq1            ggaaacgc-------acgaggtggaccgctcgaggctaaatga--tatggtgaccct---
+seq2            ggatatgcc----gaacctcgtatgccgctcgaggcaaaatggattagatagaccgt---
+seq3            gaagatgccgcacatgaagccttgagggttctaggaggagttc-tctaggttaagcg---
+seq4            atccagtgaggccctttttgctagggata-------------c-gctacggggtgcg---
+seq5            gcagattcaaggcccttctcctagtgataacc-----tcgttg-tcgaaggggtggga--
+seq6            cgacatgcctgacgaggtatagatatcgttctagacggagttc-tagagcgagcggg---
+seq7            gcagagtctaggccctgcttctcatgataac-------tgttc-tcgacggcttgcga--
+seq8            gcatag---------ggctcggtcatactttcttgtcggatcg-tgttgcgag-tagact
+seq9            gtgtac---------ggcacggggataccttcttgccggatcg-tgatgcgcg-tagacc
+seq10           ggatatgcc----gtcccacgtaagccgct---ggctaaattg--cagatagatcgt---
+seq11           gggtaggt------aggctcggtgattcgtttttatcggagca-cggttcctgctagcct
+seq12           gaaa-----tgaagcgctaggtggatcgttcttggtcgagt-g-ccgtctataggag---
+                                                                            
+
+seq1            -----------ttga--agtggtcgtct----tccgccctggtctccgcccctcgactgg
+seq2            -----------ttca--actggtcgtct----tgcccac---ttttcgcgtcaaacgcag
+seq3            ------ttatgtaca--tatgctccagt----ttcagaggtgtctccagcc---tatcaa
+seq4            ------ttttgtaca--tatggtcgtgtag----cggagttgtctccagcc---tgtcaa
+seq5            -----tttttgtaca--aacgaccgcgtga--tgaggagttgtcttcaggc---tctgaa
+seq6            -----------tttg--aaaggtcgatt----ttcggagttctctccacgc---tttcaa
+seq7            -----ttggtgtaca--aaggacccctcgggttgcggagatctctacaagc---tgtcaa
+seq8            ttagcgctatgtcag--aatgcacgggt----tgaccacttgtcaccacgcttgatggag
+seq9            tccgcgtcacg-cag--aatacacggat----ttaactcttgacaccaggcctaatgcag
+seq10           -----------ttca--actggtcgtct----tgaacac---ttttcgccgcaaacggaa
+seq11           tccgcgtcaggccagcagatgcacgagt----ttagccctcgtgaccacg---gttgcag
+seq12           -----------caag--aatgcccgact----tgcgcacttgtcaccacgcg-actttaa
+                              .     .  *   .                  *.          ..
+
+seq1            caggct--accataaacccc---tt-gtcaatttggtcagaccctgcaatttcgtaacat
+seq2            cagact--agcctaaagcgg---ttcgacaacttgatcagacactcatattacatatcgt
+seq3            cgtcgc--acgactaacctaccgtt-ggacaactacaagctggag---tttttgtggtga
+seq4            cgtccg--aggattagtcccccact-gacaccttacagatcggg--------tgtacctt
+seq5            cgtcgggagggattaagctcacgtt-gactgcttagagctcggg--------ttagccgt
+seq6            cggagt--agcaaaaagcgt---tt-ggcagcttagaccgggta-----ttatgtaccgt
+seq7            cgactg--gggatgaagctcacgtt-atgagcttaaaactaggg--------ttagccgt
+seq8            gaggct--aatattagct-----at-tgcaacatcgcccggggc----ttttggcgacgt
+seq9            caagct--ggtataagc-------t-tgcaacatcgaccgaggg----ttatggcgtcgt
+seq10           cagact--agcctaaagcgg---tt-gacaacttcatcagacac----attacaga---c
+seq11           caggct--tacaagaag-------t-agaaacatcgaccg-gtc----ttatcacgtaga
+seq12           aaggct--agcaaaaagcgg---tt-tacaacttagacggggtatt--atgactagttgg
+                 .            *.        *        *                     .    
+
+seq1            atcgagtggatgggg-ccg------cccttcat----atactataaggtgtccacgcggg
+seq2            ttcgggttgattt---ccgg----tcctatcct----agatctacctgtctaagcgggtg
+seq3            tgcttatggatttag-ccgc----ctttaaaatgg--agaatggtttatagcgttatt--
+seq4            ttcgtgtggaattag-ccatgttagtttaaaatcg--agaaggaatgaaccttatcgg--
+seq5            ctcgagtggatttag-ccgt-----ttgaaaatcg--atgccgtaacctggttgcggc--
+seq6            ttcgagtggattttggccgc----tcttaaaac----acaggaaggtgtctaagcggg--
+seq7            ttggtctggattta----gt-----ttgaaagtgagcacacgaggtcctggttgcggc--
+seq8            ct-gcg--gtagtga----------ctgatcacctc-atatcagtaa-agtaaacgtctc
+seq9            ctcgtc--ggtatgt----------ctgatcacgtc-atatcaataatggtatgcgtttc
+seq10           ttcgggtgaatttgg-ctgg----tcctatact----a---cttccggtctaagcgggtg
+seq11           ttcatgatggtttgt----------ctgatcacgtg-agataaagat-gctaatcgtctc
+seq12           gtcgagtggatttgc---------cctcacgtcat--atattaacgtgtctaatcgggag
+                        .                ..     .    *                .     
+
+seq1            tgcctta-ttagatgcggcctgc----atcatattgctgtata--agaggtaag--cccc
+seq2            tagttta-ttagattcggcggac----ttcgtatgccagtgta--tgagggtag--cccc
+seq3            ----gta-ttctgcgc-gcctgtaatgtgaatgtacctgtagactcgctagga----caa
+seq4            ----tta-tagtatgctgcgcgcgatgttagtgtaccagttgaccagctagaat--tcga
+seq5            ----ata-tattatgctgcgtgctaggttattgtgcctgtacaccttctaagat--tcta
+seq6            ----tta-ttggaatctgcacgc-agcttaatataccagaagagttt-----ag--tcag
+seq7            ----ttg-tactatactacgtgctacgagaatgccctagtacaccatgtagtat--tcta
+seq8            cctttga-agagatactgggagt-----tcctggcttgataaaacgcggaggag--cccg
+seq9            actatgg-ccagatacggtgagc-----tcccggctt--taacgaccagcgcag--accg
+seq10           tacttgatttggattcggcgatc----gtcgtatggtagtgtagctgagggtag--cccc
+seq11           cct-----cattgcattgtgagc-----ttcccgtctg-taaagcccagagcag--atcg
+seq12           --cctta-ttggag---ggatgcgagcttcatcttccagtatacagccgagagtaccccg
+                            .    .    .        .    .               .    .  
+
+seq1            ---aac
+seq2            ---aac
+seq3            ---aag
+seq4            ---caa
+seq5            ---cta
+seq6            ---aag
+seq7            ---ctg
+seq8            ---aag
+seq9            ---aag
+seq10           ---tac
+seq11           cctaag
+seq12           ---aag
+                      
