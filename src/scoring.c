@@ -563,6 +563,41 @@ int scoring_init( scoring *s, const scoring_opts *o, int nseq, char **seq )
 		s->n_dis_consweight_multi[i][j] = (double)s->n_dis[i][j] * o->consweight_multi;
 		s->amino_dis_consweight_multi[(int)s->amino[i]][(int)s->amino[j]] = (double)s->n_dis[i][j] * o->consweight_multi;
 	}
+
+	/* Selenocysteine (U) and pyrrolysine (O) are IUPAC protein codes that
+	 * MAFFT's alphabet lacks, so upstream refuses them.  They are scored as
+	 * cysteine and lysine, the residues they derive from. */
+	s->nalias = 0;
+#ifndef CMAFFT_UPSTREAM_QUIRKS
+	if( s->seqtype == 'p' )
+	{
+		static const char from[] = "UO", to[] = "CK";
+		int a;
+		for( a=0; from[a]; a++ )
+		{
+			int f = (unsigned char)from[a], t = (unsigned char)to[a];
+			if( s->amino_n[f] != -1 || s->amino_n[t] == -1 ) continue;   /* user alphabet */
+			s->alias_from[s->nalias] = (unsigned char)f;
+			s->alias_to[s->nalias++] = (unsigned char)t;
+			s->amino_n[f] = s->amino_n[t];
+			s->amino_grp[f] = s->amino_grp[t];
+		}
+		for( a=0; a<s->nalias; a++ )
+		{
+			int f = s->alias_from[a], t = s->alias_to[a];
+			for( i=0; i<128; i++ )
+			{
+				s->amino_dis[f][i] = s->amino_dis[t][i];
+				s->amino_dis_consweight_multi[f][i] = s->amino_dis_consweight_multi[t][i];
+			}
+			for( i=0; i<128; i++ )
+			{
+				s->amino_dis[i][f] = s->amino_dis[i][t];
+				s->amino_dis_consweight_multi[i][f] = s->amino_dis_consweight_multi[i][t];
+			}
+		}
+	}
+#endif
 	s->dis_integral = 1;
 	for( i=0; i<128; i++ ) for( j=0; j<128; j++ )
 	{
@@ -627,6 +662,17 @@ int scoring_check_alphabet( const scoring *sc, int nseq, char **seq )
 		}
 	}
 	return 0;
+}
+
+void scoring_alias_matrix( const scoring *sc, double (*tab)[256] )
+{
+	int a, i;
+	for( a=0; a<sc->nalias; a++ )
+	{
+		int f = sc->alias_from[a], t = sc->alias_to[a];
+		for( i=0; i<256; i++ ) tab[f][i] = tab[t][i];
+		for( i=0; i<256; i++ ) tab[i][f] = tab[i][t];
+	}
 }
 
 double scoring_dist2offset( double specificity, double dist )

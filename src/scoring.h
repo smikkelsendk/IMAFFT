@@ -58,6 +58,11 @@ typedef struct {
 	int dis_integral;
 	int amino_dis_cw_int[128][128];
 
+	/* letters scored as another one (protein: U as C, O as K); the
+	 * sequences keep the letter, only the letter-indexed tables alias it */
+	int nalias;
+	unsigned char alias_from[4], alias_to[4];
+
 	double polarity[20], volume[20];       /* normalised, for FFT */
 
 	/* resolved penalty inputs (after defaults) */
@@ -92,5 +97,9 @@ double scoring_dist2offset( double specificity, double dist );
 
 /* seqcheck(): 0 if every residue is known, else -1 (message on stderr). */
 int scoring_check_alphabet( const scoring *sc, int nseq, char **seq );
+
+/* Fill the alias rows and columns of a letter-indexed matrix (built by the
+ * caller from the 26 letters of amino[]) from the letters they stand for. */
+void scoring_alias_matrix( const scoring *sc, double (*tab)[256] );
 
 #endif

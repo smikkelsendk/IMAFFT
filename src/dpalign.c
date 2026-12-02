@@ -355,6 +355,7 @@ double dp_align11( dp_workspace *ws, const scoring *sc, double dyn[26][26],
 	}
 	for( i=0; i<sc->nalphabets; i++ ) for( j=0; j<sc->nalphabets; j++ )
 		ws->amino_dyn[sc->amino[i]][sc->amino[j]] = dyn[i][j];
+	scoring_alias_matrix( sc, ws->amino_dyn );
 
 	ijp = get_ijp( ws, ws->len1 + 10, ws->len2 + 10 );
 	m = ws->m;

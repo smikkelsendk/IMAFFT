@@ -114,6 +114,7 @@ static void pw_set_matrix( pw_ws *w, const scoring *sc, double (*dyn)[26] )
 	if( !w->amino_dyn ) w->amino_dyn = xcalloc( 256, sizeof *w->amino_dyn );
 	for( i=0; i<sc->nalphabets; i++ ) for( j=0; j<sc->nalphabets; j++ )
 		w->amino_dyn[sc->amino[i]][sc->amino[j]] = dyn[i][j];
+	scoring_alias_matrix( sc, w->amino_dyn );
 }
 
 static void match_calc_mtx( double (*mtx)[256], double *match, const char *s1, const char *seq2, int i1, int lgth2 )
