@@ -22,6 +22,23 @@
 #include "spscore.h"
 #include "parallel.h"
 
+/* The linear-memory aligner (msalign.c) for a merge whose DP matrix would
+ * be large.  Upstream switches on when either side is longer than 30000
+ * and stays switched on for the rest of the tree, so a 31000 x 500 merge
+ * (60 MB) uses it, and so do all later merges; cmafft decides per merge
+ * by the matrix size: at most upstream's largest, 30000 x 30000 cells. */
+#ifndef MEMSAVE_CELLS
+#define MEMSAVE_CELLS ( 30000.0 * 30000.0 )
+#endif
+static int needs_memsave( int len1, int len2 )
+{
+#ifdef CMAFFT_UPSTREAM_QUIRKS
+	return len1 > 30000 || len2 > 30000;
+#else
+	return (double)len1 * len2 > MEMSAVE_CELLS;
+#endif
+}
+
 static void *xcalloc( size_t n, size_t sz )
 {
 	void *p = calloc( n ? n : 1, sz );
@@ -242,7 +259,7 @@ static int merge_step( void *vctx, int tid, int l )
 	{
 		const int *mem[2];
 		int side, k;
-		if( !o->nevermemsave && ( len1 > 30000 || len2 > 30000 ) ) return 1;
+		if( !o->nevermemsave && needs_memsave( len1, len2 ) ) return 1;
 		/* only buffer sizes depend on alloclen */
 		alloclen = *c->alloclen < len1 + len2 ? len1 + len2 + 1000 : *c->alloclen;
 		mem[0] = mem0; mem[1] = mem1;
@@ -276,12 +293,16 @@ static int merge_step( void *vctx, int tid, int l )
 			fprintf( stderr, "done. *alloclen = %d\n", *c->alloclen );
 		}
 		alloclen = *c->alloclen;
-		if( !o->nevermemsave && !c->memsave && ( len1 > 30000 || len2 > 30000 ) )
+#ifdef CMAFFT_UPSTREAM_QUIRKS
+		if( !o->nevermemsave && !c->memsave && needs_memsave( len1, len2 ) )
 		{
 			fprintf( stderr, "\nlen1=%d, len2=%d, Switching to the memsave mode.\n", len1, len2 );
 			c->memsave = 1;
 		}
 		memsave = c->memsave;
+#else
+		memsave = !o->nevermemsave && needs_memsave( len1, len2 );
+#endif
 	}
 
 	clus1 = gather( mem0, aseq, t->mseq1, t->effarr1, c->eff, &orieff1 );

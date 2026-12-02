@@ -165,6 +165,12 @@ where MAFFT's behaviour is a bug or an arbitrary limit:
   values; MAFFT rounds them through text (`%f`/`%d`) between its programs.
   Alignments rarely change; one corpus case that crashes MAFFT (no guide
   tree can be built from the rounded distances) now aligns.
+- **Long sequences** (over 30,000 positions): the slow linear-memory
+  aligner is used only for merges whose DP matrix would be larger than
+  30,000 x 30,000, not for every merge after the first long one (3-5x
+  faster on a long sequence with fragments, same quality).
+- **DNA FFT signal**: all four bases (MAFFT uses only the `a` positions
+  outside its long-sequence mode).
 - **FFT anchor chaining** compares with the current best score instead of
   the previous iteration's, and the **linear-memory aligner** (sequences
   over 30,000 positions) uses the cached gap profiles of sub-alignments

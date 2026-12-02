@@ -886,6 +886,8 @@ families with a known true alignment, for > 30 kb sequences).
 | `--parttree --maxiterate N`: refinement after PartTree (upstream: refused or ignored) | BAliBASE SP 0.8279 -> 0.8533, TC 0.5021 -> 0.5638 (FFT-NS-i: 0.8556 / 0.5706, at 4x the time) |
 | protein `U` scored as `C`, `O` as `K` (letters kept in the output) | 4 of 94 HomFam families (Rhodanese, aldosered, mofe, sdr) that upstream refuses now align |
 | linear-memory aligner (> 30 kb) builds merged gap profiles from the cached children's values (upstream: zero buffers) | the path needs merges of > 20 sequences with a cached child; simulated 33 kb DNA with 8 and 24 sequences: identical |
+| linear-memory path chosen per merge by DP size (len1 x len2 > 30000^2; upstream: either side > 30000, then for the rest of the tree) | 1 x 31 kb + 15 fragments of 3-9 kb: 3-5x faster, SP 18 better / 24 worse over 64 cases (p 0.44; mean change +0.016, -0.014, -0.000 by seed).  Both paths score end gaps the same (TERMGAPFAC 0); the long path everywhere (5 kb fragments, 1 kb families) is within noise of the normal one at 4-10x the time; its 500 FFT candidates instead of 20 change no output |
+| FFT signal for DNA: a/t, g/c complex signal in the normal path too (upstream: only the 'a' positions); RNA 'u' counted as 't' | candidate offsets change, outputs identical on 120 simulated DNA cases and the corpus (anchors are chosen against the profiles); ~5% time |
 
 Looked at and left as upstream: L__align11's "error desu" traceback
 (consistent on reading); the `--adjustdirection` comparator (sorts
@@ -900,13 +902,6 @@ Tried and reverted (measured, no gain):
   whose matrix scores X itself).  BAliBASE: L-INS-i SP +0.0004 but 18
   better / 23 worse, G-INS-i SP +0.0003, 16 / 26 (p 0.16), E-INS-i
   unchanged.  Upstream's rule stays.
-- Linear-memory aligner chosen per merge by DP size (len1 x len2 > 30000^2)
-  instead of "either side > 30000, then for the rest of the tree".  The two
-  aligners score the same on 8 x 33 kb DNA (SP 0.9542 both; the normal one
-  is 7x faster, 7.5 GB).  One 31 kb sequence + 15 fragments of 3-9 kb
-  (simbench --frag): 5x faster, but 7 better / 11 worse over 20 cases
-  (SP 0.4257 -> 0.4119 on seed 2).  Probably end-gap handling differs
-  between the two aligners; worth a look before trying again.
 
 Tests: `make test/quick/check/realcheck` run `build/cmafft-compat`
 against upstream (161/161, unit tests 0 mismatches; linked against the
