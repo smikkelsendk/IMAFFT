@@ -53,6 +53,7 @@ MODES = {
     "einsi":    ["--genafpair", "--ep", "0", "--maxiterate", "1000"],
     "auto":     ["--auto"],
     "parttree": ["--parttree"],
+    "parttreei": ["--parttree", "--maxiterate", "2"],
     "large":    ["--large"],
 }
 

@@ -628,7 +628,9 @@ static void settle_options( options *o, const char *input, size_t len, int nseq 
 		/* the fragment, parttree and genafpair cases exited above */
 	}
 
+#ifdef CMAFFT_UPSTREAM_QUIRKS
 	if( o->iterate > 16 ) o->iterate = 16;   /* iteratelimit for BAATARI2 */
+#endif
 
 	if( o->cycle == 0 )   /* tree output mode: treeoutopt="-t -T" */
 	{
@@ -645,10 +647,14 @@ static void settle_options( options *o, const char *input, size_t len, int nseq 
 	{
 		if( o->mergetable ) die( "The combination of (dp)parttree and merge is Impossible.  " );
 		if( o->addfile ) die( "The combination of (dp)parttree and add(fragments) is Impossible.  " );
+#ifdef CMAFFT_UPSTREAM_QUIRKS
 		if( o->iterate > 1 ) die( "Impossible" );
 		/* --maxiterate 1: the script runs dvtditr on splittbfast's output
 		 * without a hat2 file, which fails */
 		if( o->iterate == 1 ) die( "cmafft: --maxiterate 1 with --(dp)parttree fails (as upstream)" );
+#endif
+		/* otherwise: the PartTree alignment is refined as in FFT-NS-i
+		 * (distances from the alignment) */
 		/* outorder="input"; splittbfast writes the order itself ($partorderopt) */
 		o->partreorder = o->outorder_aligned;
 		o->outorder_aligned = 0;
@@ -995,7 +1001,8 @@ static void iterative_refinement( const options *o, char seqtype, int nseq, char
 	char buf[512], **refined;
 	double **dist;
 	int maxdist, i;
-	int ktuples = !strcmp( o->distance, "ktuples" );
+	/* FFT-NS-i: distances from the alignment (dndpre); also after PartTree */
+	int ktuples = !strcmp( o->distance, "ktuples" ) || !strcmp( o->distance, "parttree" );
 
 	if( nseq < 2 )
 	{
@@ -1830,7 +1837,9 @@ int main( int argc, char **argv )
 		const char *ins = strcmp( o.distance, "ktuples" ) && atof( o.weighti ) > 0.0 ? "I" : "";
 		snprintf( pre, sizeof pre, "%s%s", prefix, o.memsavetree ? "large-" : "" );
 		prefix = pre;
-		if( o.iterate > 0 )
+		if( o.iterate > 0 && !strcmp( o.distance, "parttree" ) )
+			snprintf( buf, sizeof buf, "%sNS-%sPartTree-i", prefix, o.partdist == 'l' ? "DP" : "" );
+		else if( o.iterate > 0 )
 			snprintf( buf, sizeof buf, "%s%sNS-i", prefix, ins );
 		else if( !strcmp( o.distance, "parttree" ) )
 			snprintf( buf, sizeof buf, "%sNS-%sPartTree-%d", prefix, o.partdist == 'l' ? "DP" : "", o.cycle );
@@ -1845,6 +1854,14 @@ int main( int argc, char **argv )
 	{
 		rc = run_parttree( &o, input, inlen, &aln );
 		if( rc != 0 ) exit( 1 );
+		if( o.iterate > 0 && aln.n > 1 )
+		{
+			/* refine in the rows' current order: PartTree already wrote
+			 * them in the requested output order */
+			int *ord = NULL;
+			iterative_refinement( &o, seqset_guess_type( &aln ), aln.n, &aln.seq, &ord, NULL, NULL );
+			free( ord );
+		}
 		goto output;
 	}
 
