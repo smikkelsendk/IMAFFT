@@ -9,6 +9,11 @@ Build:    ./build.sh
 Use:      ./cmafft [options] input.fa > output.fa
           (the options of MAFFT 7.526; ./cmafft --help)
 
+This is the upstream-compatible build of cmafft (CMAFFT_UPSTREAM_QUIRKS):
+it keeps MAFFT's behaviour where the release build departs from it to
+align better, so it can be checked against MAFFT's own outputs.  For
+real work use the release build.
+
 Testing:  ./run_tests.sh               all cases, in parallel
           ./run_tests.sh -k linsi      only cases whose name contains "linsi"
           ./run_tests.sh -j 1          one at a time

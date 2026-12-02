@@ -9,7 +9,7 @@
 #       writes build/portpack.tar.gz: their cached upstream outputs.
 #
 #   tools/portcheck.sh check [PACK]    (the other platform)
-#       builds cmafft (make), runs the regression corpus, then the same
+#       builds cmafft-compat (make), runs the regression corpus, then the same
 #       fuzz cases against the pack (PACK defaults to build/portpack.tar.gz),
 #       single-threaded and with --thread 4.  Exit status 0 = all identical.
 #
@@ -43,9 +43,10 @@ check)
 	pack=${2:-build/portpack.tar.gz}
 	fail=0
 	echo "== platform: $(uname -s) $(uname -m)"
-	make -j4 || exit 1
+	make -j4 build/cmafft-compat || exit 1
+	export CMAFFT=$PWD/build/cmafft-compat   # upstream behaviour: the expected outputs are upstream's
 	echo "== regression corpus"
-	out=$(tests/run_tests.sh -k "$(cat tests/supported_cases)") || fail=1
+	out=$(tests/run_tests.sh -k "$(cat tests/supported_cases)" "$CMAFFT") || fail=1
 	echo "$out" | tail -2
 	if [ -f "$pack" ]; then
 		cache=build/portcache

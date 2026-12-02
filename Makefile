@@ -49,6 +49,10 @@ windows: $(BUILD)/win/cmafft.exe
 $(BUILD)/win/cmafft.exe: $(SRC) src/*.h
 	@mkdir -p $(dir $@)
 	$(WINCC) $(MYCFLAGS) $(WINFLAGS) -o $@ $(SRC) $(WINLDFLAGS) $(LDLIBS)
+windows-compat: $(BUILD)/win/cmafft-compat.exe
+$(BUILD)/win/cmafft-compat.exe: $(SRC) src/*.h
+	@mkdir -p $(dir $@)
+	$(WINCC) $(MYCFLAGS) $(WINFLAGS) -DCMAFFT_UPSTREAM_QUIRKS -o $@ $(SRC) $(WINLDFLAGS) $(LDLIBS)
 
 # standalone test packages for Windows (zip, with cmafft.exe) and macOS
 # (tar.gz, source + build script); see tools/mkbundle.py
@@ -155,4 +159,4 @@ realcheck: $(COMPAT)
 clean:
 	rm -rf $(BUILD)/obj $(BUILD)/uobj $(BUILD)/cmafft $(COMPAT)
 
-.PHONY: all windows bundles test test-all selftest selftest-generate threadcheck unit quick gate check realcheck clean
+.PHONY: all windows windows-compat bundles test test-all selftest selftest-generate threadcheck unit quick gate check realcheck clean

@@ -4,6 +4,11 @@ cmafft for Windows x86-64 (a static binary: no installation, no runtime)
 Use:      cmafft.exe [options] input.fa > output.fa
           (the options of MAFFT 7.526; cmafft.exe --help)
 
+This is the upstream-compatible build of cmafft (CMAFFT_UPSTREAM_QUIRKS):
+it keeps MAFFT's behaviour where the release build departs from it to
+align better, so it can be checked against MAFFT's own outputs.  For
+real work use the release build.
+
 Testing:  double-click run_tests.bat, or from a command prompt in this
           folder:
 

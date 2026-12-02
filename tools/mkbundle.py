@@ -4,8 +4,12 @@ needed there, only the bundle's runner and cmafft.
 
   python3 -I tools/mkbundle.py [windows] [macos]     (Linux, ref/bin/mafft not needed)
 
-  build/cmafft-windows-x86_64.zip  cmafft.exe (make windows), run_tests.bat
+  build/cmafft-windows-x86_64.zip  cmafft.exe (make windows-compat), run_tests.bat
   build/cmafft-macos.tar.gz        src/, build.sh, run_tests.sh
+
+Both build cmafft with CMAFFT_UPSTREAM_QUIRKS (upstream's behaviour where
+the release build departs from it), since the expected outputs are
+upstream's.
 
 Both hold the same cases: the regression corpus (tests/cases.txt, the
 supported ones) and the portcheck fuzz sets (tools/portcheck.sh: PORTN
@@ -57,6 +61,7 @@ def corpus(stage):
                 dst = f"{name}__{f}" if private else f
                 src = os.path.join(TESTS, "data", f)
                 if os.path.exists(src) and not os.path.exists(os.path.join(stage, "data", dst)):
+                    os.makedirs(os.path.dirname(os.path.join(stage, "data", dst)), exist_ok=True)
                     shutil.copyfile(src, os.path.join(stage, "data", dst))
                 w = "data/" + dst
             out.append(w)
@@ -130,8 +135,8 @@ def copytree(src, dst):
 
 
 def windows(common):
-    exe = os.path.join(BUILD, "win", "cmafft.exe")
-    subprocess.run(["make", "-C", ROOT, "windows"], check=True)
+    exe = os.path.join(BUILD, "win", "cmafft-compat.exe")
+    subprocess.run(["make", "-C", ROOT, "windows-compat"], check=True)
     name = "cmafft-windows-x86_64"
     d = os.path.join(BUILD, "bundle", name)
     shutil.rmtree(d, ignore_errors=True)
@@ -140,7 +145,7 @@ def windows(common):
     shutil.copyfile(exe, os.path.join(d, "cmafft.exe"))
     with open(os.path.join(common, "cases.txt")) as f, \
          open(os.path.join(d, "cases.txt"), "w", newline="\r\n") as g:
-        g.write(f.read().replace("data/", "data\\"))
+        g.write(re.sub(r"data/[^\s|]*", lambda m: m.group(0).replace("/", "\\"), f.read()))
     for f in ("run_tests.bat", "README.txt"):
         text = open(os.path.join(ROOT, "tools", "bundle", "windows", f)).read()
         with open(os.path.join(d, f), "w", newline="\r\n") as g:
