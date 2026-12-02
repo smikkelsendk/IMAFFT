@@ -62,20 +62,27 @@ $(BUILD)/upstream/%.o: $(UPSTREAM)/%.c
 	@mkdir -p $(dir $@)
 	$(CC) -O3 -std=c99 -Denablemultithread -w -c -o $@ $<
 
+# The differential tests check the kernels against upstream's code, so they
+# link copies built with upstream's behaviour (CMAFFT_UPSTREAM_QUIRKS: the
+# places where cmafft deliberately differs, see docs/PLAN.md).
+$(BUILD)/uobj/%.o: src/%.c src/*.h
+	@mkdir -p $(dir $@)
+	$(CC) $(MYCFLAGS) -DCMAFFT_UPSTREAM_QUIRKS -c -o $@ $<
+
 UNIT    = $(patsubst tests/unit/%.c,$(BUILD)/unit/%,$(wildcard tests/unit/*.c))
-$(BUILD)/unit/diff_align11: tests/unit/diff_align11.c $(UPOBJ) $(BUILD)/obj/scoring.o $(BUILD)/obj/matrices.o $(BUILD)/obj/dpalign.o $(BUILD)/obj/fftalign.o $(BUILD)/obj/msalign.o
+$(BUILD)/unit/diff_align11: tests/unit/diff_align11.c $(UPOBJ) $(BUILD)/uobj/scoring.o $(BUILD)/uobj/matrices.o $(BUILD)/uobj/dpalign.o $(BUILD)/uobj/fftalign.o $(BUILD)/uobj/msalign.o
 	@mkdir -p $(dir $@)
 	@$(CC) -std=gnu99 -ffp-contract=off -w -Denablemultithread -I$(UPSTREAM) $(CFLAGS) -o $@ $^ $(LDLIBS)
 
-$(BUILD)/unit/diff_profile: tests/unit/diff_profile.c $(UPOBJ) $(BUILD)/obj/scoring.o $(BUILD)/obj/matrices.o $(BUILD)/obj/dpalign.o $(BUILD)/obj/fftalign.o $(BUILD)/obj/msalign.o
+$(BUILD)/unit/diff_profile: tests/unit/diff_profile.c $(UPOBJ) $(BUILD)/uobj/scoring.o $(BUILD)/uobj/matrices.o $(BUILD)/uobj/dpalign.o $(BUILD)/uobj/fftalign.o $(BUILD)/uobj/msalign.o
 	@mkdir -p $(dir $@)
 	@$(CC) -std=gnu99 -ffp-contract=off -w -Denablemultithread -I$(UPSTREAM) $(CFLAGS) -o $@ $^ $(LDLIBS)
 
-$(BUILD)/unit/diff_falign: tests/unit/diff_falign.c $(UPOBJ) $(BUILD)/obj/scoring.o $(BUILD)/obj/matrices.o $(BUILD)/obj/dpalign.o $(BUILD)/obj/fftalign.o $(BUILD)/obj/msalign.o
+$(BUILD)/unit/diff_falign: tests/unit/diff_falign.c $(UPOBJ) $(BUILD)/uobj/scoring.o $(BUILD)/uobj/matrices.o $(BUILD)/uobj/dpalign.o $(BUILD)/uobj/fftalign.o $(BUILD)/uobj/msalign.o
 	@mkdir -p $(dir $@)
 	@$(CC) -std=gnu99 -ffp-contract=off -w -Denablemultithread -I$(UPSTREAM) $(CFLAGS) -o $@ $^ $(LDLIBS)
 
-$(BUILD)/unit/diff_scoring: tests/unit/diff_scoring.c $(UPOBJ) $(BUILD)/obj/scoring.o $(BUILD)/obj/matrices.o
+$(BUILD)/unit/diff_scoring: tests/unit/diff_scoring.c $(UPOBJ) $(BUILD)/uobj/scoring.o $(BUILD)/uobj/matrices.o
 	@mkdir -p $(dir $@)
 	@$(CC) -std=gnu99 -ffp-contract=off -w -Denablemultithread -I$(UPSTREAM) $(CFLAGS) -o $@ $^ $(LDLIBS)
 

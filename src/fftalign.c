@@ -463,7 +463,11 @@ static void block_align( struct fft_state *f, int penalty, int *cut1, int *cut2,
 			for( k=0; k<klim; k++ )
 			{
 				if( k && k<*ncut-1 && j<*ncut-1 ) continue;
-				if( crossscore[i-1][k] > maxj )   /* sic: maxj, as upstream */
+#ifdef CMAFFT_UPSTREAM_QUIRKS
+				if( crossscore[i-1][k] > maxj )   /* upstream compares with the other loop's maximum */
+#else
+				if( crossscore[i-1][k] > maxi )
+#endif
 				{
 					pointi = k;
 					maxi = crossscore[i-1][k];
