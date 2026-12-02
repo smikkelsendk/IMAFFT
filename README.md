@@ -2,8 +2,10 @@
 
 A drop-in replacement for the [MAFFT](https://mafft.cbrc.jp/alignment/software/)
 multiple sequence aligner (version 7.526): the same command-line options and
-**byte-for-byte the same output**, as a single C program. The command is
-`cmafft`.
+the same algorithms, as a single C program, with a few of MAFFT's bugs fixed
+where they cost alignment quality (see [Differences from
+MAFFT](#differences-from-mafft)). A compatibility build gives MAFFT's output
+byte for byte. The command is `cmafft`.
 
 CMAFFT is an independent port. It is not an official MAFFT release and is not
 endorsed by MAFFT's author; please cite MAFFT (Katoh & Standley 2013, *Mol.
@@ -16,10 +18,13 @@ Biol. Evol.* 30:772-780) for the algorithms.
   script, no helpers, no temp files and no installation step: copy it and run.
 - **Native Windows build.** A static `cmafft.exe` that runs from `cmd` or
   PowerShell: no Cygwin, MSYS2 or WSL needed.
-- **Same results as MAFFT.** For every supported option the output is
-  identical, byte for byte, to MAFFT 7.526 on Linux (checked on the BAliBASE 3
-  benchmark in 7 modes and on tens of thousands of random cases; see
-  [Testing](#testing)), on every platform CMAFFT builds on.
+- **MAFFT's results, minus some of its bugs.** CMAFFT started as an exact
+  port: built as `cmafft-compat`, its output is identical, byte for byte, to
+  MAFFT 7.526 on Linux (checked on the BAliBASE 3 benchmark in 7 modes and on
+  tens of thousands of random cases; see [Testing](#testing)). The release
+  build fixes the upstream bugs that change alignments, keeping each fix only
+  if alignment quality on the benchmarks does not drop. Both give the same
+  output on every platform CMAFFT builds on.
 - **Stricter about bad input.** MAFFT quietly drops what it cannot read
   (digits in sequences, text before the first title, junk in a `--merge`
   table or an option value) and aligns the rest, sometimes exiting 0 with
@@ -33,7 +38,7 @@ Biol. Evol.* 30:772-780) for the algorithms.
 ## Performance
 
 Wall time on an Intel i9-13900K, compared with MAFFT 7.526 run the default
-way (single-threaded). All outputs identical.
+way (single-threaded), measured with v7.526-1 (outputs identical to MAFFT's).
 
 BAliBASE 3, the 24 inputs with at least 80 sequences, total time:
 
@@ -120,8 +125,7 @@ lowered to the core count.
 
 Where MAFFT accepts malformed input without a word, CMAFFT refuses it with
 `cmafft: <file>: <reason>` and **exit status 2** (status 1 stays for the
-errors MAFFT itself reports). Input that passes is aligned exactly as MAFFT
-aligns it. CMAFFT refuses:
+errors MAFFT itself reports). CMAFFT refuses:
 
 - an input with no sequences, or non-blank text before the first `>` line;
 - a sequence with no characters, or (outside an existing alignment for
@@ -143,6 +147,34 @@ Duplicate sequence names only give a warning. `--quiet` hides progress
 messages but, unlike MAFFT's, still shows the error when a run fails. A
 failed write (disk full, unwritable `--out`, `.tree` or `.map` file) ends
 with status 1.
+
+### Differences from MAFFT
+
+Besides the input checks above, the release build departs from MAFFT 7.526
+where MAFFT's behaviour is a bug or an arbitrary limit:
+
+- **Selenocysteine (`U`) and pyrrolysine (`O`)** in proteins are scored as
+  `C` and `K` and kept in the output; MAFFT refuses such input (4 of the 94
+  HomFam families).
+- **`--parttree` (and `--dpparttree`) with `--maxiterate N`** refines the
+  alignment, as for the other strategies; MAFFT refuses or ignores it. On
+  BAliBASE 3 this lifts PartTree to about FFT-NS-i's accuracy (SP 0.828 ->
+  0.853) at a quarter of FFT-NS-i's time.
+- **`--maxiterate N`** runs up to N iterations; MAFFT silently stops at 16.
+- **Distances and constraint scores** are passed between stages as exact
+  values; MAFFT rounds them through text (`%f`/`%d`) between its programs.
+  Alignments rarely change; one corpus case that crashes MAFFT (no guide
+  tree can be built from the rounded distances) now aligns.
+- **FFT anchor chaining** compares with the current best score instead of
+  the previous iteration's, and the **linear-memory aligner** (sequences
+  over 30,000 positions) uses the cached gap profiles of sub-alignments
+  instead of zero-filled buffers.
+
+On BAliBASE 3 every mode scores the same as MAFFT within noise (the largest
+change: FFT-NS-i SP -0.0003, 13 cases better and 15 worse); `docs/PLAN.md`
+("Quality") has the numbers. `make build/cmafft-compat` builds the same sources with
+`-DCMAFFT_UPSTREAM_QUIRKS`, which keeps MAFFT's behaviour in all of these
+(not the input checks).
 
 ### Supported
 
@@ -167,13 +199,17 @@ ASH/BLAST/FASTA/LAST-based options.
 
 ## Testing
 
-Upstream MAFFT 7.526 is the oracle. Every test compares CMAFFT's output
-with MAFFT's, byte for byte, except the `strict_*` corpus cases, which
-check that bad input is refused (status 2, no output). The random
-comparisons count such refusals as `REJECT`, not as differences.
+Upstream MAFFT 7.526 is the oracle for `build/cmafft-compat`: the tests
+compare its output with MAFFT's, byte for byte, except the `strict_*` corpus
+cases, which check that bad input is refused (status 2, no output). The
+random comparisons count such refusals as `REJECT`, not as differences.
+Since the compat build differs from the release build only in the departures
+above, this checks all the code the two share. The release build is checked
+against its own recorded outputs, and with threads against itself.
 
 ```sh
-make test            # regression corpus: 161 cases against tests/expected/
+make test            # cmafft-compat: 161 corpus cases against tests/expected/
+make selftest        # cmafft: the same cases against tests/expected-cmafft/
 ```
 
 That needs nothing else. The deeper tests need the upstream sources and
@@ -184,6 +220,7 @@ git clone https://gitlab.com/sysimm/mafft.git mafft-upstream
 make -C mafft-upstream/core PREFIX=$PWD/ref install       # ref/bin/mafft
 make quick           # corpus + cached fixed-seed random cases (~20 s)
 make check           # + differential unit tests + random comparisons of every option set
+make threadcheck     # cmafft --thread 4 against cmafft --thread 0 on random cases
 python3 -I tools/realbench.py fetch && make realcheck     # BAliBASE 3 x 7 modes
 make gate            # check + realcheck
 ```
@@ -191,15 +228,17 @@ make gate            # check + realcheck
 `tools/fuzz_compare.py` generates random inputs and option combinations
 and compares both programs (upstream's results are cached in
 `build/fuzz_cache/`); `tests/run_tests.sh -k NAME -v` runs single corpus
-cases with diffs.
+cases with diffs. Alignment quality: `tools/qualbench.py` (SP/TC against
+BAliBASE 3 and HomFam) and `tools/simbench.py` (simulated families with a
+known true alignment).
 
 ### Other platforms
 
-The output should equal MAFFT's on Linux everywhere: CMAFFT carries its own
-copies of glibc's `qsort` order and `rand()`. (MAFFT itself built on macOS
+The output should be the same everywhere (`cmafft-compat`: MAFFT's on
+Linux): CMAFFT carries its own copies of glibc's `qsort` order and `rand()`. (MAFFT itself built on macOS
 or Windows can give different results, because those C libraries sort ties
 differently.) CI builds and runs the corpus on Linux
-x86-64/arm64, macOS (Apple Silicon) and Windows.
+x86-64/arm64, macOS (Apple Silicon) and Windows, both builds.
 
 To check another machine without upstream there:
 
@@ -209,7 +248,8 @@ make bundles   # build/cmafft-windows-x86_64.zip: cmafft.exe + run_tests.bat
 ```
 
 Each holds about 2500 cases (the corpus plus random cases, some with
-`--thread 4`) with MAFFT's expected outputs; unpack, run `run_tests.bat`
+`--thread 4`) with MAFFT's expected outputs, and builds the compat binary;
+unpack, run `run_tests.bat`
 or `./build.sh && ./run_tests.sh`, and look for `ALL IDENTICAL`.
 `tools/portcheck.sh` does the same from a checkout.
 

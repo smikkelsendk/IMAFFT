@@ -863,6 +863,47 @@ refusal with empty stdout as REJECT with its reason, not DIFF, and
 loses about half its cases to REJECT (its generator puts `~#$?@` into
 sequences without `--anysymbol`).
 
+### Quality (2026-12-02)
+
+Second departure (user decision): byte identity with upstream is no
+longer the goal for valid input either; cmafft should give the best
+alignments it can.  Each change is kept only if alignment quality does
+not drop, and each sits under `#ifndef CMAFFT_UPSTREAM_QUIRKS`, so
+`build/cmafft-compat` (the same sources built with that define) still
+behaves as upstream and the whole upstream test apparatus (corpus,
+differential unit tests, fuzz, realcheck, bundles, portcheck) runs on it.
+
+Measuring: `tools/qualbench.py` (SP/TC against BAliBASE 3 with
+`bali_score`, and against the HomFam references; `compare A B` gives a
+per-group table with a sign test) and `tools/simbench.py` (simulated
+families with a known true alignment, for > 30 kb sequences).
+
+| change | effect |
+|---|---|
+| FFT anchor chaining compares with `maxi` (upstream: `maxj`, the previous iteration's) | 0 of 386 BAliBASE outputs change (FFT-NS-2, FFT-NS-i, PartTree) |
+| distances and constraint tables (hat2/hat3) passed as exact values, not through `%f`/`%d` text | L/G/E-INS-i, FFT-NS-2, PartTree unchanged; FFT-NS-i/NW-NS-i SP -0.0003 (13 better, 15 worse, p 0.85: noise); `gep_addprofile_stale_d` now aligns where upstream crashes (guide tree impossible from the rounded distances) |
+| `--maxiterate N` not capped at 16 | no change on BAliBASE (refinement converges earlier); larger N now does what it says |
+| `--parttree --maxiterate N`: refinement after PartTree (upstream: refused or ignored) | BAliBASE SP 0.8279 -> 0.8533, TC 0.5021 -> 0.5638 (FFT-NS-i: 0.8556 / 0.5706, at 4x the time) |
+| protein `U` scored as `C`, `O` as `K` (letters kept in the output) | 4 of 94 HomFam families (Rhodanese, aldosered, mofe, sdr) that upstream refuses now align |
+| linear-memory aligner (> 30 kb) builds merged gap profiles from the cached children's values (upstream: zero buffers) | the path needs merges of > 20 sequences with a cached child; simulated 33 kb DNA with 8 and 24 sequences: identical |
+
+Looked at and left as upstream: L__align11's "error desu" traceback
+(consistent on reading); the `--adjustdirection` comparator (sorts
+differences of integer counts, so its int conversion is exact);
+partA__align without extension penalty (the default is 0 for every
+matrix, and upstream's own USE_PENALTY_EX code is unfinished) and its
+`>` tie rule (upstream's deliberate 2018 change).
+
+Tests: `make test/quick/check/realcheck` run `build/cmafft-compat`
+against upstream (161/161, unit tests 0 mismatches; linked against the
+normal objects, `diff_profile` reports 6, so the unit tests do see the
+departures).  `tests/expected-cmafft/` holds cmafft's own corpus outputs
+(`make selftest`, `make selftest-generate`; 12 alignments and 2 trees,
+in printed branch lengths only, differ from upstream's).  `make
+threadcheck`: `fuzz_compare.py --oracle self`, `--thread 4` against
+cmafft's own `--thread 0`.  CI runs both corpora on every platform; the
+test bundles and portcheck build the compat binary.
+
 ### Lessons for M2+
 
 - Differential tests that link upstream's objects and simulate whole runs
