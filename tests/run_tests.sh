@@ -12,8 +12,9 @@
 # --thread 0 equivalent defaults (single threaded) so results are
 # deterministic.  The exit code of the command and its stdout are compared;
 # stderr is kept in tests/out/ for inspection only, except that a case with
-# expected/<name>.errgrep must have that text in its stderr (cmafft only:
-# -g leaves .errgrep files alone).
+# expected/<name>.errgrep must have that text in its stderr.  strict_*
+# cases test cmafft's own input checks: their expected files are written by
+# hand, and -g (upstream as the oracle) skips them.
 set -u
 export LC_ALL=C
 here=$(cd "$(dirname "$0")" && pwd)
@@ -72,7 +73,7 @@ export -f run_case
 
 grep -vE '^[[:space:]]*(#|$)' "$here/cases.txt" |
 	sed -E 's/^[[:space:]]*([^ |]+)[[:space:]]*\|[[:space:]]*(.*)$/\1'"$(printf '\t')"'\2/' |
-	awk -F'\t' -v f="$filter" '$1 ~ f' >"$outdir/.cases"
+	awk -F'\t' -v f="$filter" -v g=$generate '$1 ~ f && !( g && $1 ~ /^strict_/ )' >"$outdir/.cases"
 
 ncase=$(wc -l <"$outdir/.cases")
 echo "running $ncase cases with $cmd ($jobs parallel)"

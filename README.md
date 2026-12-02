@@ -20,6 +20,11 @@ Biol. Evol.* 30:772-780) for the algorithms.
   identical, byte for byte, to MAFFT 7.526 on Linux (checked on the BAliBASE 3
   benchmark in 7 modes and on tens of thousands of random cases; see
   [Testing](#testing)), on every platform CMAFFT builds on.
+- **Stricter about bad input.** MAFFT quietly drops what it cannot read
+  (digits in sequences, text before the first title, junk in a `--merge`
+  table or an option value) and aligns the rest, sometimes exiting 0 with
+  no output at all. CMAFFT stops with a message instead; see
+  [Input checks](#input-checks).
 - **Faster, and deterministic with threads.** With `--thread N` the expensive
   stages run in parallel and the output is still identical to the
   single-threaded result, for every N. (MAFFT's own threaded iterative
@@ -109,10 +114,35 @@ stand for:
 
 `--thread -1` uses all cores; without `--thread`, CMAFFT runs on one thread,
 as MAFFT does. A larger `--thread` count than the machine has cores is
-lowered to the core count (the output does not depend on it).
+lowered to the core count.
 
-`--quiet` hides the progress messages, as in MAFFT, but when a run fails
-CMAFFT still prints the error (MAFFT's `--quiet` discards it).
+### Input checks
+
+Where MAFFT accepts malformed input without a word, CMAFFT refuses it with
+`cmafft: <file>: <reason>` and **exit status 2** (status 1 stays for the
+errors MAFFT itself reports). Input that passes is aligned exactly as MAFFT
+aligns it. CMAFFT refuses:
+
+- an input with no sequences, or non-blank text before the first `>` line;
+- a sequence with no characters, or (outside an existing alignment for
+  `--add*`, `--addprofile` or `--merge`) with only gaps;
+- characters other than letters, `-`, `.`, `*` and blanks in a sequence,
+  and NUL bytes (with `--anysymbol` any symbol but NUL is allowed);
+- option values that are not numbers (`--op 1.5x`, `--ep abc`), negative
+  `--op`/`--ep`/`--opdist`, `--mixedlinkage` outside 0..1, a zero
+  `--partsize`/`--groupsize`/`--namelength`, `--linelength` below -1;
+- a `--merge` table line that is not sequence numbers (`3,4`, `foo`), a
+  table with no groups, a sub-alignment whose rows have different lengths,
+  and a sub-alignment that is not one branch of the guide tree (MAFFT
+  exits 0 with no output in the last two cases);
+- an `--aamatrix` file that is missing, has fewer than 20 rows, a header
+  without each of the 20 amino acids exactly once, non-numeric entries or
+  an asymmetric square matrix.
+
+Duplicate sequence names only give a warning. `--quiet` hides progress
+messages but, unlike MAFFT's, still shows the error when a run fails. A
+failed write (disk full, unwritable `--out`, `.tree` or `.map` file) ends
+with status 1.
 
 ### Supported
 
@@ -138,10 +168,12 @@ ASH/BLAST/FASTA/LAST-based options.
 ## Testing
 
 Upstream MAFFT 7.526 is the oracle. Every test compares CMAFFT's output
-with MAFFT's, byte for byte.
+with MAFFT's, byte for byte, except the `strict_*` corpus cases, which
+check that bad input is refused (status 2, no output). The random
+comparisons count such refusals as `REJECT`, not as differences.
 
 ```sh
-make test            # regression corpus: 137 cases against tests/expected/
+make test            # regression corpus: 161 cases against tests/expected/
 ```
 
 That needs nothing else. The deeper tests need the upstream sources and

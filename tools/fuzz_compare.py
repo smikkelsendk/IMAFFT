@@ -6,7 +6,9 @@
 Generates random inputs (protein or nucleotide, varying size, divergence,
 length, input gaps, short sequences) and random option combinations from
 the chosen SET, runs both programs and reports any difference in stdout or
-exit status.  With --thread N, cmafft (only) runs with --thread N: its
+exit status.  cmafft refuses some input upstream accepts (status 2, no
+output; see src/validate.h): such a case counts as REJECT, not DIFF, and
+its reason is printed.  With --thread N, cmafft (only) runs with --thread N: its
 output must not depend on the thread count.  Failing inputs are kept in build/fuzz/ for reproduction.
 
 Upstream's results are cached in build/fuzz_cache/ (keyed on the input,
@@ -362,8 +364,8 @@ def make_merge_input(rng):
     return text, table
 
 
-def run(cmd):
-    """(status, stdout); a <input>.tree file (--treeout) and an
+def run(cmd, errs=None):
+    """(status, stdout); stderr goes to errs (a list) if given.  A <input>.tree file (--treeout) and an
     <addfile>.map file (--mapout) are appended to stdout and removed, so
     they are compared (and cached) too."""
     extra = [(cmd[-1] + ".tree", b"\n==TREE==\n")]
@@ -373,6 +375,8 @@ def run(cmd):
     except subprocess.TimeoutExpired:
         return "timeout", b""
     out = p.stdout
+    if errs is not None:
+        errs.append(p.stderr)
     for path, tag in extra:
         if os.path.exists(path):
             with open(path, "rb") as f:
@@ -501,13 +505,21 @@ def one(case):
             os.remove(extra[1])
         return idx, True, opts, path, ref[0], None
     if EXPORT[0]:
+        mine = run([NEW] + opts + [path])
+        if mine == (2, b""):   # refused by cmafft's input checks: expect that
+            ref = mine
         export_case(f"{optset}_{seed}", opts, path, extra, ref)
         os.remove(path)
         if extra:
             os.remove(extra[1])
         return idx, True, opts, path, ref[0], ref[0]
-    new = run([NEW] + NEW_EXTRA + opts + [path])
+    errs = []
+    new = run([NEW] + NEW_EXTRA + opts + [path], errs)
     ok = ref == new
+    if new[0] == 2 and new[1] == b"":   # refused by cmafft's input checks
+        why = [l for l in errs[0].decode(errors="replace").splitlines() if l.startswith("cmafft: ")]
+        ok = "reject"
+        new = (why[-1] if why else "(no cmafft: message)",)
     if ok:
         os.remove(path)
         if extra:
@@ -549,7 +561,7 @@ def main():
         NEW_EXTRA[:] = ["--thread", str(a.thread)]
     os.makedirs(OUT, exist_ok=True)
     cases = [(i, a.s * 1000003 + i, a.options) for i in range(a.n)]
-    fails = skipped = big = nocache = 0
+    fails = skipped = big = nocache = rejected = 0
     with concurrent.futures.ThreadPoolExecutor(a.j) as ex:
         for idx, ok, opts, path, rrc, nrc in ex.map(one, cases):
             if rrc == "big":
@@ -561,11 +573,17 @@ def main():
             if rrc == "timeout":
                 skipped += 1
                 print(f"SKIP case {idx}: oracle timed out ({' '.join(opts)})")
+            if ok == "reject":
+                rejected += 1
+                print(f"REJECT case {idx}: {' '.join(opts)} (rc ref {rrc}): {nrc}")
+                continue
             if not ok:
                 fails += 1
                 print(f"DIFF case {idx}: {' '.join(opts)} {path} (rc ref {rrc}, new {nrc})")
     n = a.n - big - nocache
+    n -= rejected
     print(f"{n - fails - skipped}/{n - skipped} identical" + (f" ({skipped} skipped)" if skipped else "")
+          + (f" ({rejected} refused by cmafft's input checks)" if rejected else "")
           + (f" ({big} over --max-size)" if big else "")
           + (f" ({nocache} not in the cache)" if nocache else ""))
     sys.exit(1 if fails or (CACHE_ONLY[0] and nocache) else 0)

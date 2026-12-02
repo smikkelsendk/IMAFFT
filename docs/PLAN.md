@@ -812,6 +812,56 @@ Tests: corpus cases `quiet_error` (`expected/<name>.errgrep`: text that
 must be in stderr, a new `run_tests.sh` feature; fails against upstream)
 and `thread_many` (137 total); `make quick`; 30 m2 cases with `--thread
 1000`.
+### Input checks (2026-12-02)
+
+The first deliberate departure from upstream (user decision): cmafft
+refuses malformed input that upstream accepts silently, with
+`cmafft: <file>: <reason>` and exit status 2 (`reject()`, `src/validate.c`).
+Input that passes takes the unchanged code paths, so valid input stays
+byte-identical; there is no compatibility switch.  The issue list this
+came from, including what was not done (fixing upstream bugs that change
+alignments, the hat2 rounding, the `--maxiterate` cap of 16), is in the
+local `notes/NONCOMPAT-ISSUES.md`.
+- FASTA (`validate_fasta`, main input and the `--add*` file, after the
+  script's own `check_format`): no records; non-blank text before the
+  first `>`; NUL bytes; empty records; records with only gaps (allowed in
+  existing alignments: `--add*` base, `--addprofile` profile, `--merge`);
+  characters other than letters, `-`, `.`, `*`, blanks (any symbol with
+  `--anysymbol`; `.` is a residue code in MAFFT's protein alphabet, and
+  DNA input with `.` still fails upstream's alphabet check).  Duplicate
+  names: a warning.  All 386 BAliBASE and 94 HomFam inputs pass with no
+  warning.
+- Option values (`validate_number`, the option keeps its original text):
+  strict numbers for `--op --ep --opdist --exp --lop --LOP --lep --lexp
+  --LEXP --gop --gep --gexp --mixedlinkage --unalignlevel --shiftpenalty
+  --kappa --bl --jtt --tm --kimura --partsize --groupsize --namelength
+  --terminalmargin`; ranges where the meaning requires one (`--op/--ep/
+  --opdist >= 0`, `--mixedlinkage` 0..1, sizes >= 1, `--linelength >= -1`).
+  Upstream's own checks (`Specify op!` etc., `shiftpenalty must be >1`,
+  the unalignlevel range) run first and keep status 1.
+- `--merge`: `validate_merge_table` (every non-comment line is non-zero
+  integers; at least one group), always, also on one-sequence input;
+  `check_merge_groups` (rows of a group have equal lengths) before the
+  stages; a group that is not one branch of the guide tree (`merge_plan`
+  fails) is refused instead of upstream's empty output and status 0.
+- `--aamatrix`: `validate_aamatrix` (header with each amino acid once in
+  its first 20 letters, 20 rows of strict numbers with at least i+1
+  values, a square matrix symmetric, then only extra rows, `norescale` or
+  `frequency` with 20 non-negative numbers); a missing file is refused
+  (upstream: status 0, no output); tabs become spaces before parsing
+  (upstream's parser fails on tab-separated numbers, so no accepted file
+  changes).
+- `reject()` writes to the real stderr under `--quiet`, as `die()` does
+  since v7.526-2 (`error_stream`, now defined in validate.c).
+- Write errors on stdout, `--out`, the `.tree` and `.map` files end in
+  status 1 (upstream's `cp` failures were silent).
+
+Tests: 24 `strict_*` corpus cases (expected files by hand: status 2, empty
+stdout; `run_tests.sh -g` skips them), 161 total.  `fuzz_compare.py` counts a status-2
+refusal with empty stdout as REJECT with its reason, not DIFF, and
+`--export` records it as the expected result for the bundles.  m4auto
+loses about half its cases to REJECT (its generator puts `~#$?@` into
+sequences without `--anysymbol`).
 
 ### Lessons for M2+
 

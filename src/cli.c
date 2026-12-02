@@ -8,6 +8,7 @@
 #define _GNU_SOURCE
 #include <ctype.h>
 #include <errno.h>
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,15 +36,13 @@
 #include "parttree.h"
 #include "parallel.h"
 #include "kmer.h"
+#include "validate.h"
 
 #define CMAFFT_VERSION "v7.526-2 (cmafft)"
 
 /* ------------------------------------------------------------------------ */
 /* small helpers                                                             */
 
-/* Where fatal messages go: stderr, or with --quiet the real stderr while
- * progress output goes to a temporary file (see quiet_start). */
-static FILE *error_stream;
 static int fatal_shown;   /* --quiet: the message already went to the real stderr */
 
 static void die( const char *fmt, ... )
@@ -250,15 +249,15 @@ static char *read_aamtx( const char *path )
 	char *out;
 	int c;
 
-	if( !fp )
-	{
-		fprintf( stderr, "Cannot open %s\n\n", path );
-		exit( 0 );
-	}
+	/* upstream: "Cannot open", then a bare exit (status 0, no output) */
+	if( !fp ) reject( "cannot open %s", path );
 	out = xmalloc( cap );
 	while( ( c = getc( fp ) ) != EOF )
 	{
 		if( c == '\r' ) c = '\n';
+		/* tabs between numbers make upstream's parser fail (it looks for
+		 * ' '); as spaces, a file upstream accepts reads the same */
+		if( c == '\t' ) c = ' ';
 		if( c == '\n' && linelen == 0 ) continue;   /* empty line */
 		if( n + 2 >= cap ) { cap *= 2; out = realloc( out, cap ); if( !out ) die( "cmafft: out of memory" ); }
 		out[n++] = (char)c;
@@ -267,6 +266,7 @@ static char *read_aamtx( const char *path )
 	if( linelen ) out[n++] = '\n';   /* grep ends the last line */
 	out[n] = 0;
 	fclose( fp );
+	validate_aamatrix( out, path );
 	return out;
 }
 
@@ -333,19 +333,20 @@ static void parse_options( options *o, int argc, char **argv )
 		{
 			o->linelength = expr_int( a, NEXTARG );
 			if( o->linelength == 0 ) die( "Line length = 0 ?" );
+			if( o->linelength < -1 ) reject( "invalid value for --linelength: %d (expected -1 for no line breaks, or a positive length)", o->linelength );
 		}
 		else if( !strcmp( a, "--namelength" ) )
 		{
 			const char *v = NEXTARG;
 			if( !starts_with_digit( v ) ) die( "Specify the length of name in clustal format output!" );
-			o->namelength = expr_int( a, v );
+			o->namelength = expr_int( a, validate_number( a, v, 1, 1e9, 1 ) );
 		}
 		else if( !strcmp( a, "--averagelinkage" ) ) o->treealg = " -X 1.0 ";
 		else if( !strcmp( a, "--minimumlinkage" ) ) o->treealg = " -X 0.0 ";
 		else if( !strcmp( a, "--mixedlinkage" ) )
 		{
 			char buf[256];
-			snprintf( buf, sizeof buf, " -X %s", NEXTARG );
+			snprintf( buf, sizeof buf, " -X %s", validate_number( a, NEXTARG, 0.0, 1.0, 0 ) );
 			o->treealg = xstrdup( buf );
 		}
 		else if( !strcmp( a, "--6merpair" ) ) { o->distance = "ktuples"; o->tuplesize = 6; o->pairspecified = 1; }
@@ -353,14 +354,14 @@ static void parse_options( options *o, int argc, char **argv )
 		else if( !strcmp( a, "--globalpair" ) ) { o->distance = "global"; o->pairspecified = 1; }
 		else if( !strcmp( a, "--genafpair" ) || !strcmp( a, "--localgenafpair" ) ) { o->distance = "localgenaf"; o->pairspecified = 1; }
 		else if( !strcmp( a, "--multipair" ) ) { o->distance = "multi"; o->pairspecified = 1; }
-		else if( !strcmp( a, "--lop" ) ) { free( o->lgop ); o->lgop = xstrdup( NEXTARG ); }
-		else if( !strcmp( a, "--LOP" ) ) { free( o->LGOP ); o->LGOP = xstrdup( NEXTARG ); }
-		else if( !strcmp( a, "--lep" ) ) { free( o->laof ); o->laof = xstrdup( NEXTARG ); }
-		else if( !strcmp( a, "--lexp" ) ) { free( o->lexp ); o->lexp = xstrdup( NEXTARG ); }
-		else if( !strcmp( a, "--LEXP" ) ) { free( o->LEXP ); o->LEXP = xstrdup( NEXTARG ); }
-		else if( !strcmp( a, "--gop" ) ) { free( o->pggop ); o->pggop = xstrdup( NEXTARG ); }
-		else if( !strcmp( a, "--gep" ) ) { free( o->pgaof ); o->pgaof = xstrdup( NEXTARG ); }
-		else if( !strcmp( a, "--gexp" ) ) { free( o->pgexp ); o->pgexp = xstrdup( NEXTARG ); }
+		else if( !strcmp( a, "--lop" ) ) { free( o->lgop ); o->lgop = xstrdup( validate_number( a, NEXTARG, -HUGE_VAL, HUGE_VAL, 0 ) ); }
+		else if( !strcmp( a, "--LOP" ) ) { free( o->LGOP ); o->LGOP = xstrdup( validate_number( a, NEXTARG, -HUGE_VAL, HUGE_VAL, 0 ) ); }
+		else if( !strcmp( a, "--lep" ) ) { free( o->laof ); o->laof = xstrdup( validate_number( a, NEXTARG, -HUGE_VAL, HUGE_VAL, 0 ) ); }
+		else if( !strcmp( a, "--lexp" ) ) { free( o->lexp ); o->lexp = xstrdup( validate_number( a, NEXTARG, -HUGE_VAL, HUGE_VAL, 0 ) ); }
+		else if( !strcmp( a, "--LEXP" ) ) { free( o->LEXP ); o->LEXP = xstrdup( validate_number( a, NEXTARG, -HUGE_VAL, HUGE_VAL, 0 ) ); }
+		else if( !strcmp( a, "--gop" ) ) { free( o->pggop ); o->pggop = xstrdup( validate_number( a, NEXTARG, -HUGE_VAL, HUGE_VAL, 0 ) ); }
+		else if( !strcmp( a, "--gep" ) ) { free( o->pgaof ); o->pgaof = xstrdup( validate_number( a, NEXTARG, -HUGE_VAL, HUGE_VAL, 0 ) ); }
+		else if( !strcmp( a, "--gexp" ) ) { free( o->pgexp ); o->pgexp = xstrdup( validate_number( a, NEXTARG, -HUGE_VAL, HUGE_VAL, 0 ) ); }
 		else if( !strcmp( a, "--10merpair" ) ) { o->distance = "ktuples"; o->tuplesize = 10; o->pairspecified = 1; }
 		else if( !strcmp( a, "--nuc" ) ) o->seqtype = "-D";
 		else if( !strcmp( a, "--amino" ) ) o->seqtype = "-P";
@@ -372,7 +373,7 @@ static void parse_options( options *o, int argc, char **argv )
 		{
 			const char *v = NEXTARG;
 			if( !starts_with_digit( v ) ) die( "set --terminalmargin (int)." );
-			o->terminalmargin = expr_int( a, v );
+			o->terminalmargin = expr_int( a, validate_number( a, v, 0, 1e9, 1 ) );
 		}
 		else if( !strcmp( a, "--thread" ) )
 		{
@@ -400,6 +401,7 @@ static void parse_options( options *o, int argc, char **argv )
 			char buf[256];
 			const char *v = NEXTARG;
 			if( !starts_with_digit( v ) ) die( "Specify kappa value!" );
+			validate_number( a, v, 1, 1e9, 1 );   /* -k: atoi upstream */
 			snprintf( buf, sizeof buf, " -k %s ", v );
 			free( o->kappa ); o->kappa = xstrdup( buf );
 		}
@@ -411,6 +413,7 @@ static void parse_options( options *o, int argc, char **argv )
 			char buf[256];
 			const char *v = NEXTARG;
 			if( !strcmp( a, "--bl" ) && !starts_with_digit( v ) ) die( "blosum %s?", v );
+			validate_number( a, v, 1, 1e9, 1 );   /* -b/-j/-m: atoi upstream */
 			snprintf( buf, sizeof buf, " -%c %s", !strcmp( a, "--tm" ) ? 'm' : !strcmp( a, "--bl" ) ? 'b' : 'j', v );
 			free( o->sbstmodel ); o->sbstmodel = xstrdup( buf );
 			o->f2clext = "-N";
@@ -419,22 +422,22 @@ static void parse_options( options *o, int argc, char **argv )
 		{
 			const char *v = NEXTARG;
 			if( !starts_with_digit( v ) ) die( "Specify op!" );
-			o->gop = v;
+			o->gop = validate_number( a, v, 0.0, HUGE_VAL, 0 );
 		}
 		else if( !strcmp( a, "--opdist" ) )
 		{
 			const char *v = NEXTARG;
 			if( !starts_with_digit( v ) ) die( "Specify opdist!" );
-			o->gopdist = v;
+			o->gopdist = validate_number( a, v, 0.0, HUGE_VAL, 0 );
 			o->opdistspecified = 1;
 		}
 		else if( !strcmp( a, "--ep" ) )
 		{
-			free( o->aof ); o->aof = awknum( -1.0 * atof( NEXTARG ) );
+			free( o->aof ); o->aof = awknum( -1.0 * atof( validate_number( a, NEXTARG, 0.0, HUGE_VAL, 0 ) ) );
 		}
 		else if( !strcmp( a, "--exp" ) )
 		{
-			free( o->gexp ); o->gexp = awknum( -1.0 * atof( NEXTARG ) );
+			free( o->gexp ); o->gexp = awknum( -1.0 * atof( validate_number( a, NEXTARG, -HUGE_VAL, HUGE_VAL, 0 ) ) );
 		}
 		else if( !strcmp( a, "--parttree" ) ) { o->distance = "parttree"; o->partdist = 'k'; }
 		else if( !strcmp( a, "--large" ) || !strcmp( a, "--memsavetree" ) ) o->memsavetree = 1;
@@ -453,13 +456,13 @@ static void parse_options( options *o, int argc, char **argv )
 		{
 			const char *v = NEXTARG;
 			if( !starts_with_digit( v ) ) die( "Specify groupsize!" );
-			o->groupsize = expr_int( a, v );
+			o->groupsize = expr_int( a, validate_number( a, v, 1, 1e9, 1 ) );
 		}
 		else if( !strcmp( a, "--partsize" ) )
 		{
 			const char *v = NEXTARG;
 			if( !starts_with_digit( v ) ) die( "Specify partsize!" );
-			o->partsize = expr_int( a, v );
+			o->partsize = expr_int( a, validate_number( a, v, 1, 1e9, 1 ) );
 		}
 		else if( !strcmp( a, "--auto" ) ) o->auto_ = 1;
 		else if( !strcmp( a, "--anysymbol" ) || !strcmp( a, "--preservecase" ) ) o->anysymbol = 1;
@@ -470,18 +473,16 @@ static void parse_options( options *o, int argc, char **argv )
 		else if( !strcmp( a, "--addlong" ) ) { o->addfile = NEXTARG; o->fragment = -2; o->addprofile = 0; }
 		else if( !strcmp( a, "--merge" ) )
 		{
-			FILE *fp;
 			o->mergetable = NEXTARG;
-			if( !( fp = fopen( o->mergetable, "r" ) ) ) die( "Cannot open %s", o->mergetable );
-			fclose( fp );
+			validate_merge_table( o->mergetable );
 		}
-		else if( !strcmp( a, "--unalignlevel" ) ) { o->unalignlevel = NEXTARG; o->unalignspecified = 1; }
+		else if( !strcmp( a, "--unalignlevel" ) ) { o->unalignlevel = validate_number( a, NEXTARG, -HUGE_VAL, HUGE_VAL, 0 );   /* range checked below */ o->unalignspecified = 1; }
 		else if( !strcmp( a, "--allowshift" ) ) o->allowshift = 1;
 		else if( !strcmp( a, "--shiftpenalty" ) )
 		{
 			o->spfactor = NEXTARG;
-			/* echo "Specify sf!"; exit (status 0, no output) */
-			if( !starts_with_digit( o->spfactor ) ) { fprintf( stderr, "Specify sf!\n" ); exit( 0 ); }
+			/* upstream: echo "Specify sf!"; exit (status 0, no output) */
+			validate_number( a, o->spfactor, -HUGE_VAL, HUGE_VAL, 0 );   /* range: "must be >1" below */
 			o->shiftpenaltyspecified = 1;
 		}
 		else if( !strcmp( a, "--keeplength" ) ) o->keeplength = 1;
@@ -1635,10 +1636,36 @@ static int run_parttree( const options *o, const char *input, size_t inlen, seqs
 	return 0;
 }
 
+/* --merge: the rows of each sub-MSA must have equal lengths (upstream:
+ * FFT-NS-1/2 writes nothing and exits 0, the other strategies exit 1) */
+static void check_merge_groups( const merge_table *t, const char *input, size_t inlen, const char *path )
+{
+	seqset s;
+	int g, k;
+	memset( &s, 0, sizeof s );
+	seqset_parse_raw( &s, input, inlen );
+	for( g=0; g<t->n; g++ )
+	{
+		long len0 = -1;
+		for( k=0; t->groups[g][k]>-1; k++ )
+		{
+			const char *p;
+			long l = 0;
+			if( t->groups[g][k] >= s.n ) continue;
+			for( p=s.seq[t->groups[g][k]]; *p; p++ ) if( !isspace( (unsigned char)*p ) ) l++;
+			if( len0 < 0 ) len0 = l;
+			else if( l != len0 )
+				reject( "%s, group %d: sequences %d and %d have different lengths (%ld and %ld); "
+				        "the rows of a sub-alignment must be aligned", path, g+1,
+				        t->groups[g][0]+1, t->groups[g][k]+1, len0, l );
+		}
+	}
+	seqset_free( &s );
+}
+
 /* --quiet: upstream sends all of stderr to /dev/null, fatal errors
- * included.  cmafft keeps stderr in a temporary file instead: die() writes
- * to the real stderr, and any other failed run prints the last lines of
- * the log at exit (where the error is). */
+ * included.  cmafft keeps stderr in a temporary file instead and, if the
+ * run fails, prints the end of it (where the error is). */
 static FILE *quiet_log;
 static int run_ok;
 
@@ -1684,6 +1711,13 @@ static void quiet_start( void )
 	if( !freopen( NULL_DEVICE, "w", stderr ) ) die( "cmafft: cannot silence stderr" );
 }
 
+/* a write error (disk full, closed pipe, ...) must not end in status 0 */
+static void close_output( FILE *fp, const char *what )
+{
+	if( fflush( fp ) || ferror( fp ) ) die( "cmafft: error writing %s", what );
+	if( fp != stdout && fclose( fp ) ) die( "cmafft: error writing %s", what );
+}
+
 int main( int argc, char **argv )
 {
 	options o;
@@ -1718,12 +1752,19 @@ int main( int argc, char **argv )
 		fclose( fp );
 	}
 	input = read_input( o.infile, &inlen );
+	check_format( input, inlen );
+	/* rows of an existing alignment (--add*, --merge) may be all gaps */
+	validate_fasta( input, inlen, o.infile, ( o.anysymbol ? VF_ANYSYMBOL : 0 ) | ( o.addfile || o.mergetable ? VF_ALIGNED : 0 ) );
 	if( o.addfile )
 	{
+		size_t alen;
+		char *add = read_input( o.addfile, &alen );
+		check_format( add, alen );
+		validate_fasta( add, alen, o.addfile, ( o.anysymbol ? VF_ANYSYMBOL : 0 ) | ( o.addprofile ? VF_ALIGNED : 0 ) );
+		free( add );
 		append_addfile( o.addfile, &input, &inlen, &o.nadd );
 		if( o.nadd == 0 ) die( "Check %s", o.addfile );
 	}
-	check_format( input, inlen );
 	nseq = count_titles( input, inlen );
 	settle_options( &o, input, inlen, nseq );
 	if( o.mergetable )
@@ -1733,6 +1774,7 @@ int main( int argc, char **argv )
 		/* the stages stop at "Only 1 sequence found" before reading the
 		 * table; setdirection (--adjustdirection) reads it regardless */
 		if( ( nseq >= 2 || o.adjustdirection ) && merge_table_read( o.mergetable, nseq, &o.merge ) ) exit( 1 );
+		if( nseq >= 2 || o.adjustdirection ) check_merge_groups( &o.merge, input, inlen, o.mergetable );
 	}
 
 	memset( &orig, 0, sizeof orig );
@@ -1915,18 +1957,12 @@ int main( int argc, char **argv )
 		if( scoring_init( &sc, &so, in.n, in.seq ) ) exit( 1 );
 
 		rc = progressive_align( &po, &sc, in.n, in.seq, &alnseq, &order, ( o.anysymbol || o.mapout ) ? &deletelist : NULL );
+		/* rc 1: --merge with a sub-MSA that is not one branch of the guide
+		 * tree (e.g. one group holding every sequence).  Upstream writes
+		 * nothing and exits 0 (dvtditr then fails with --maxiterate). */
 		if( rc == 1 )
-		{
-			/* --merge with an unaligned sub-MSA: disttbfast writes nothing
-			 * and exits 0; dvtditr then fails, f2cl formats no sequences */
-			if( o.iterate > 0 ) exit( 1 );
-			for( int i=0; i<in.n; i++ ) { free( in.seq[i] ); free( in.name[i] ); }
-			in.n = 0;
-			alnseq = NULL;
-			order = NULL;
-			o.outorder_aligned = 0;   /* f2cl -r on no sequences succeeds */
-		}
-		else if( rc != 0 ) exit( 1 );
+			reject( "%s: a sub-alignment is not one branch of the guide tree (see above), so it cannot be kept", o.mergetable );
+		if( rc != 0 ) exit( 1 );
 		if( o.mapout && deletelist && alnseq )
 			deletemap = deletemap_text( in.n, o.nadd, in.name, in.seq, alnseq, deletelist );
 
@@ -1965,7 +2001,7 @@ output:
 	outfp = stdout;
 	if( o.outputfile && !( outfp = fopen( o.outputfile, "wb" ) ) ) die( "cmafft: cannot write %s", o.outputfile );
 	write_alignment( outfp, &aln, &oo );
-	if( outfp != stdout ) fclose( outfp );
+	close_output( outfp, o.outputfile ? o.outputfile : "the output" );
 
 	/* cp "$TMPFILE/infile.tree" "$infilename.tree" (fails silently for a
 	 * name starting with '-', e.g. stdin: cp takes it for an option) */
@@ -1974,11 +2010,9 @@ output:
 		char *path = xmalloc( strlen( o.infile ) + 6 );
 		FILE *tf;
 		sprintf( path, "%s.tree", o.infile );
-		if( ( tf = fopen( path, "wb" ) ) )
-		{
-			fputs( newick, tf );
-			fclose( tf );
-		}
+		if( !( tf = fopen( path, "wb" ) ) ) die( "cmafft: cannot write %s", path );
+		fputs( newick, tf );
+		close_output( tf, path );
 		free( path );
 	}
 	free( newick );
@@ -1996,10 +2030,11 @@ output:
 			sprintf( path, "%s.map", o.addfile );
 			dest = path;
 		}
-		if( dest[0] != '-' && ( mf = fopen( dest, "wb" ) ) )
+		if( dest[0] != '-' )
 		{
+			if( !( mf = fopen( dest, "wb" ) ) ) die( "cmafft: cannot write %s", dest );
 			fputs( deletemap, mf );
-			fclose( mf );
+			close_output( mf, dest );
 		}
 		free( path );
 	}

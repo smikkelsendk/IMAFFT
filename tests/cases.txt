@@ -174,3 +174,35 @@ gep_addprofile_stale_d | --lop -3.0 --gep 1.0 --globalpair --maxiterate 1000 --a
 quiet_error           | --quiet --bl 99 $D/p_small.fa
 # more threads than cores: lowered to the core count, same output
 thread_many           | --thread 100000 $D/p_small.fa
+
+# --- cmafft's own input checks (not upstream: see src/validate.h) --------
+# strict_* cases are refused with status 2 and no output; their expected
+# files are written by hand (run_tests.sh -g skips them).  Upstream
+# (2026-12-02) exits 0 on all of these, with an alignment of what is left
+# after dropping the bad parts or with no output at all (empty, noheader,
+# shiftpenalty, merge_unaligned, merge_notbranch, aamatrix_missing); only
+# mixed_range and aamatrix_short exit 1 there.
+strict_empty          | $D/strict/empty.fa
+strict_noheader       | $D/strict/noheader.fa
+strict_text_before    | $D/strict/text_before.fa
+strict_empty_record   | $D/strict/empty_record.fa
+strict_gaps_only      | $D/strict/gaps_only.fa
+strict_digits         | $D/strict/digits.fa
+strict_nul            | $D/strict/nul.fa
+strict_add_symbol     | --add $D/strict/add_bad.fa $D/prof_small.aln
+strict_op_junk        | --op 1.5x $D/p_small.fa
+strict_ep_negative    | --ep -0.5 $D/p_small.fa
+strict_ep_junk        | --ep abc $D/p_small.fa
+strict_lop_junk       | --localpair --lop abc $D/p_small.fa
+strict_kappa_junk     | --kappa 2x $D/d_small.fa
+strict_mixed_range    | --mixedlinkage 1.5 $D/p_small.fa
+strict_partsize_zero  | --parttree --partsize 0 $D/p_large.fa
+strict_shiftpenalty   | --globalpair --shiftpenalty x $D/p_small.fa
+strict_linelength_neg | --linelength -5 $D/p_small.fa
+strict_merge_junk     | --merge $D/strict/merge_junk.tab $D/merge_p.fa
+strict_merge_comma    | --merge $D/strict/merge_comma.tab $D/merge_p.fa
+strict_merge_unaligned | --merge $D/strict/merge_unaligned.tab $D/strict/merge_unaligned.fa
+strict_merge_notbranch | --bl 30 --gep 0.3 --merge $D/strict/merge_notbranch.tab $D/strict/merge_notbranch.fa
+strict_aamatrix_missing | --aamatrix $D/strict/no_such_matrix.txt $D/p_small.fa
+strict_aamatrix_short | --aamatrix $D/strict/aamtx_short.txt $D/p_small.fa
+strict_aamatrix_asym  | --aamatrix $D/strict/aamtx_asym.txt $D/p_small.fa

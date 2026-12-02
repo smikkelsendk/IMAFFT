@@ -6,7 +6,7 @@ SHELL   = /bin/bash
 
 CC      ?= gcc
 CFLAGS  ?= -O3
-MODULES = cli parallel sort seqio alphabet direction add merge scoring matrices kmer tree halfmtx spscore progressive dpalign fftalign msalign refine localhom pairwise tbfast addsingle parttree
+MODULES = cli validate parallel sort seqio alphabet direction add merge scoring matrices kmer tree halfmtx spscore progressive dpalign fftalign msalign refine localhom pairwise tbfast addsingle parttree
 MYCFLAGS = -std=gnu99 -ffp-contract=off -Wall -Wextra $(CFLAGS)
 LDLIBS  = -lm -lpthread
 
