@@ -1,8 +1,10 @@
 name: build
 
-# Build cmafft and run the regression corpus (tests/expected/: upstream
-# MAFFT 7.526's outputs on Linux x86-64) on each platform; the binaries are
-# kept as artifacts.
+# Build cmafft and cmafft-compat and run the regression corpus on each
+# platform: cmafft-compat (upstream's behaviour) against tests/expected/
+# (upstream MAFFT 7.526's outputs on Linux x86-64), cmafft against
+# tests/expected-cmafft/ (its own outputs on Linux x86-64).  The binaries
+# are kept as artifacts.
 on:
   push:
   pull_request:
@@ -20,12 +22,14 @@ jobs:
       - name: compiler
         run: cc --version
       - name: build
-        run: make -j4 CC=cc
+        run: make -j4 CC=cc all build/cmafft-compat
       - name: regression corpus
         # failing cases also as annotations (readable without signing in)
         run: |
-          rc=0; tests/run_tests.sh -v -k "$(cat tests/supported_cases)" >corpus.log 2>&1 || rc=$?
-          tail -3 corpus.log
+          rc=0
+          tests/run_tests.sh -v -k "$(cat tests/supported_cases)" build/cmafft-compat >corpus.log 2>&1 || rc=$?
+          tests/run_tests.sh -v -e tests/expected-cmafft build/cmafft >>corpus.log 2>&1 || rc=$?
+          grep 'passed,' corpus.log
           { grep "^FAIL" corpus.log || true; } | head -20 | while read -r st name rest; do
             echo "::error title=$name::$(grep -A6 "^FAIL *$name " corpus.log | tail -n +2 | tr '\n' '|' | cut -c1-400)"
           done
@@ -53,12 +57,14 @@ jobs:
       - name: compiler
         run: gcc --version
       - name: build
-        run: make -j4 CC=gcc
+        run: make -j4 CC=gcc all build/cmafft-compat
       - name: regression corpus
         # failing cases also as annotations (readable without signing in)
         run: |
-          rc=0; tests/run_tests.sh -v -k "$(cat tests/supported_cases)" >corpus.log 2>&1 || rc=$?
-          tail -3 corpus.log
+          rc=0
+          tests/run_tests.sh -v -k "$(cat tests/supported_cases)" build/cmafft-compat >corpus.log 2>&1 || rc=$?
+          tests/run_tests.sh -v -e tests/expected-cmafft build/cmafft >>corpus.log 2>&1 || rc=$?
+          grep 'passed,' corpus.log
           { grep "^FAIL" corpus.log || true; } | head -20 | while read -r st name rest; do
             echo "::error title=$name::$(grep -A6 "^FAIL *$name " corpus.log | tail -n +2 | tr '\n' '|' | cut -c1-400)"
           done

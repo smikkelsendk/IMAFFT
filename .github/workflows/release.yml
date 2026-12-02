@@ -39,10 +39,12 @@ jobs:
       - name: build
         run: |
           cc --version
-          make -j4 CC=cc LDFLAGS="${{ matrix.ldflags }}"
+          make -j4 CC=cc LDFLAGS="${{ matrix.ldflags }}" all build/cmafft-compat
           build/cmafft --version
       - name: regression corpus
-        run: tests/run_tests.sh -k "$(cat tests/supported_cases)" >corpus.log 2>&1 || { grep '^FAIL\|failed' corpus.log; exit 1; }
+        run: |
+          tests/run_tests.sh -k "$(cat tests/supported_cases)" build/cmafft-compat >corpus.log 2>&1 || { grep '^FAIL\|failed' corpus.log; exit 1; }
+          tests/run_tests.sh -e tests/expected-cmafft build/cmafft >corpus.log 2>&1 || { grep '^FAIL\|failed' corpus.log; exit 1; }
       - name: package
         run: |
           d=cmafft-${GITHUB_REF_NAME}-${{ matrix.target }}
@@ -67,10 +69,12 @@ jobs:
       - name: build
         run: |
           gcc --version
-          make -j4 CC=gcc
+          make -j4 CC=gcc all build/cmafft-compat
           build/cmafft.exe --version
       - name: regression corpus
-        run: tests/run_tests.sh -k "$(cat tests/supported_cases)" >corpus.log 2>&1 || { grep '^FAIL\|failed' corpus.log; exit 1; }
+        run: |
+          tests/run_tests.sh -k "$(cat tests/supported_cases)" build/cmafft-compat >corpus.log 2>&1 || { grep '^FAIL\|failed' corpus.log; exit 1; }
+          tests/run_tests.sh -e tests/expected-cmafft build/cmafft >corpus.log 2>&1 || { grep '^FAIL\|failed' corpus.log; exit 1; }
       - name: package
         run: |
           d=cmafft-${GITHUB_REF_NAME}-windows-x86_64
