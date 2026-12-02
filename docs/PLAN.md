@@ -894,6 +894,20 @@ partA__align without extension penalty (the default is 0 for every
 matrix, and upstream's own USE_PENALTY_EX code is unfinished) and its
 `>` tie rule (upstream's deliberate 2018 change).
 
+Tried and reverted (measured, no gain):
+- Keep `X` in L/G/E-INS-i pairwise alignment (upstream removes it with the
+  built-in matrices and aligns such pairs twice; kept with `--aamatrix`,
+  whose matrix scores X itself).  BAliBASE: L-INS-i SP +0.0004 but 18
+  better / 23 worse, G-INS-i SP +0.0003, 16 / 26 (p 0.16), E-INS-i
+  unchanged.  Upstream's rule stays.
+- Linear-memory aligner chosen per merge by DP size (len1 x len2 > 30000^2)
+  instead of "either side > 30000, then for the rest of the tree".  The two
+  aligners score the same on 8 x 33 kb DNA (SP 0.9542 both; the normal one
+  is 7x faster, 7.5 GB).  One 31 kb sequence + 15 fragments of 3-9 kb
+  (simbench --frag): 5x faster, but 7 better / 11 worse over 20 cases
+  (SP 0.4257 -> 0.4119 on seed 2).  Probably end-gap handling differs
+  between the two aligners; worth a look before trying again.
+
 Tests: `make test/quick/check/realcheck` run `build/cmafft-compat`
 against upstream (161/161, unit tests 0 mismatches; linked against the
 normal objects, `diff_profile` reports 6, so the unit tests do see the
