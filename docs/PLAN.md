@@ -889,6 +889,17 @@ families with a known true alignment, for > 30 kb sequences).
 | linear-memory path chosen per merge by DP size (len1 x len2 > 30000^2; upstream: either side > 30000, then for the rest of the tree) | 1 x 31 kb + 15 fragments of 3-9 kb: 3-5x faster, SP 18 better / 24 worse over 64 cases (p 0.44; mean change +0.016, -0.014, -0.000 by seed).  Both paths score end gaps the same (TERMGAPFAC 0); the long path everywhere (5 kb fragments, 1 kb families) is within noise of the normal one at 4-10x the time; its 500 FFT candidates instead of 20 change no output |
 | FFT signal for DNA: a/t, g/c complex signal in the normal path too (upstream: only the 'a' positions); RNA 'u' counted as 't' | candidate offsets change, outputs identical on 120 simulated DNA cases and the corpus (anchors are chosen against the profiles); ~5% time |
 
+HomFam, all changes together (protein, `--thread 1`, 12 jobs at a
+time): on the families both builds align, FFT-NS-2 (88), PartTree (90)
+and FFT-NS-i (38, families of up to 3000 sequences) give identical SP/TC
+(0.8043/0.6024, 0.7307/0.4926, 0.8454/0.6753).  The four `U` families
+now align: FFT-NS-2 SP Rhodanese 0.573, aldosered 0.855, mofe 0.820, sdr
+0.557.  FFT-NS-i on mofe now finishes in under an hour (3343 s, SP 0.815).
+Still failing, as in the baseline: rvp (93681 sequences) and zf-CCHH (88345)
+run out of memory beside the other jobs; zf-CCHH alone completes (8.5 min,
+30 GB).  FFT-NS-i on Sulfotransfer and ghf5 still exceeds the one-hour
+limit.
+
 Looked at and left as upstream: L__align11's "error desu" traceback
 (consistent on reading); the `--adjustdirection` comparator (sorts
 differences of integer counts, so its int conversion is exact);
