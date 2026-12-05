@@ -924,6 +924,36 @@ threadcheck`: `fuzz_compare.py --oracle self`, `--thread 4` against
 cmafft's own `--thread 0`.  CI runs both corpora on every platform; the
 test bundles and portcheck build the compat binary.
 
+### Speed (2026-12-05)
+
+Profile (gprof, one thread; `perf` is not permitted on the build
+machine):
+- FFT-NS-2, HomFam aat (25100 sequences): ~90% in the all-pairs
+  distances from the first alignment (`sp_pairscore`, 315M pairs); the
+  alignment is 4652 columns for 338 residues per sequence, so most
+  columns are gap-gap.  Tree building, the DP, k-mer distances and the
+  FFT are a few percent each.
+- FFT-NS-i, tms (2118 sequences): 59% `sp_intergroup_score` (each
+  refinement trial scores every cross pair, twice), 10%
+  `alignable_region`, 9% `commongappick`, 8% `dp_align_profile`, 7% gap
+  counting.
+- Memory for huge inputs is the distance half-matrix of doubles: 88345
+  sequences need 31 GB.
+
+Done:
+- Sum-of-pairs scores from residue bit masks (spscore.c): one bit per
+  column; gap openings by word operations (spreading a string's residue
+  bits over the gap-gap columns after them), table lookups for the
+  residue pairs only.  Integer sums, so scores and outputs are unchanged
+  (compat corpus and fuzz identical, `self_spscore` 800000 random pairs).
+  Kernel 1.9 -> 0.8 us per aat pair (half of that is now the residue
+  lookups; a 32 x 32 table does not help).  One thread: aat FFT-NS-2
+  450 -> 297 s, tms FFT-NS-i 497 -> 299 s.
+
+Open: distances as float (half the memory, values change: needs a
+quality check); `alignable_region` and `commongappick` in refinement;
+avoiding the all-pairs second pass for very large N (FAMSA-style).
+
 ### Lessons for M2+
 
 - Differential tests that link upstream's objects and simulate whole runs
