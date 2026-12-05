@@ -45,6 +45,7 @@ BALI = os.path.join(ROOT, "build", "bali_score")
 NEW = os.path.join(ROOT, "build", "cmafft")
 
 MODES = {
+    "fftns1":   ["--retree", "1", "--maxiterate", "0"],
     "fftns2":   ["--retree", "2", "--maxiterate", "0"],
     "fftnsi":   ["--retree", "2", "--maxiterate", "1000"],
     "nwnsi":    ["--retree", "2", "--maxiterate", "1000", "--nofft"],

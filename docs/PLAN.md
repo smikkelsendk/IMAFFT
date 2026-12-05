@@ -973,9 +973,22 @@ Done:
   | HomFam FFT-NS-2 (92) | +0.0014 | +0.0038 | 24 / 25 |
   | HomFam PartTree (94) | -0.0019 | -0.0018 | 26 / 24 (p 0.89) |
 
-Open: `alignable_region` (6-10% of refinement); the residue lookups of
-the SP kernel; avoiding the all-pairs second pass for very large N
-(FAMSA-style).
+- 6-mer distances from an inverted index (kmer.c): a pair's count is
+  the sum over tuples of min(count_i, count_j), so each row adds the
+  postings (sequences j >= i) of its distinct tuples.  Same integers.
+  aat FFT-NS-1 117.5 -> 24.0 s.
+- Dropping the second pass is not an option: FFT-NS-1 against FFT-NS-2
+  on HomFam (float build) is SP -0.019 (< 3000 sequences, 12/28),
+  -0.038 (3000-10000, 6/27), -0.020 (> 10000, 5/14).
+
+All together, HomFam aat FFT-NS-2 (default options): one thread 453 ->
+199 s, 2.9 -> 1.7 GB; eight threads 87 -> 55 s (the guide tree
+clustering and the merges take a larger share there).  The second pass
+(alignment-based all-pairs distances) is now ~2/3 of one-thread time;
+its kernel spends half its time on the residue lookups.
+
+Open: `alignable_region` (6-10% of refinement); the serial guide tree
+clustering (setnearest); the SP kernel's residue lookups.
 
 ### Lessons for M2+
 
