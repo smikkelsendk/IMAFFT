@@ -171,6 +171,9 @@ where MAFFT's behaviour is a bug or an arbitrary limit:
   faster on a long sequence with fragments, same quality).
 - **DNA FFT signal**: all four bases (MAFFT uses only the `a` positions
   outside its long-sequence mode).
+- **Distance matrices** are stored as 4-byte floats (computed in double):
+  half the memory for large inputs (88,000 sequences: 15.6 GB instead of
+  31 GB), alignment quality unchanged within noise.
 - **FFT anchor chaining** compares with the current best score instead of
   the previous iteration's, and the **linear-memory aligner** (sequences
   over 30,000 positions) uses the cached gap profiles of sub-alignments

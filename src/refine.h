@@ -8,6 +8,8 @@
 #ifndef CMAFFT_REFINE_H
 #define CMAFFT_REFINE_H
 
+#include "halfmtx.h"
+
 #include "scoring.h"
 #include "localhom.h"
 #include "merge.h"
@@ -41,17 +43,17 @@ void refine_opts_default( refine_opts *o );
  * rounded to three decimals as upstream's hat2 file does.  Returns an
  * upper-triangular matrix (halfmtx.h).  Rows are computed by nthreads
  * threads (parallel.h). */
-double **refine_distance_matrix( const scoring *sc, int nseq, char **aln, int maxdist, int nthreads );
+hdist **refine_distance_matrix( const scoring *sc, int nseq, char **aln, int maxdist, int nthreads );
 
 /* The same with dndpre -Z (naive): pair scores without gap penalties. */
-double **refine_distance_matrix_ex( const scoring *sc, int nseq, char **aln, int maxdist, int naive, int nthreads );
+hdist **refine_distance_matrix_ex( const scoring *sc, int nseq, char **aln, int maxdist, int naive, int nthreads );
 
 /* dvtditr: refine the alignment aln (nseq rows of equal length) along a
  * guide tree built from dist (consumed).  With o->constraint, lh holds the
  * pairwise blocks as dvtditr reads them from hat3 (its importances are
  * recomputed here).  On return *out holds nseq malloc'd rows and *order
  * the leaf order of the guide tree. */
-void refine_alignment( const refine_opts *o, const scoring *sc, int nseq, char **aln, double **dist,
+void refine_alignment( const refine_opts *o, const scoring *sc, int nseq, char **aln, hdist **dist,
                        localhom **lh, char ***out, int **order );
 
 #endif

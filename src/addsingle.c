@@ -67,7 +67,7 @@ typedef struct {
 
 /* fixed_musclesupg_double_realloc_nobk_halfmtx: the side made of an earlier
  * step lists the members of its side with the smaller first member first */
-static void otree_build( otree *t, int n, double **dist, double sueff )
+static void otree_build( otree *t, int n, hdist **dist, double sueff )
 {
 	guide_step *steps;
 	int k, s;
@@ -118,7 +118,7 @@ static void otree_free( otree *t )
  * iscorec (upper half, njobc) is modified.  Returns the neighbour. */
 typedef struct bchain { struct bchain *next, *prev; int pos; } bchain;
 
-static int addonetip( int njobc, int ***topolc, double **lenc, double **iscorec, const otree *t,
+static int addonetip( int njobc, int ***topolc, double **lenc, hdist **iscorec, const otree *t,
                       const int *alnleninnode, const int *nogaplen, double sueff )
 {
 	int i, j, mem0, mem1, posinnew, m, nstep, norg, nearest, repnorg, neighbor = -1;
@@ -1049,7 +1049,8 @@ typedef struct {
 	int norg, njobc, nadd, alloclen, nlenmax, progress;
 	char **seq;
 	const int *nlen, *alnleninnode, *nogaplen;
-	double **iscore, **nscore;
+	hdist **iscore;
+	double **nscore;
 	localhom **lh;
 	add_gappos **deletelist;
 	int *istherenewgap, **newgaplist, *follows;
@@ -1120,7 +1121,7 @@ static void add_one( void *vctx, int tid, int iadd )
 	const addsingle_opts *o = L->o;
 	int i, j, norg = L->norg, njobc = L->njobc, neighbor, rep;
 	char *targetseq = L->seq[norg+iadd], **bseq = a->bseq;
-	double **iscorec;
+	hdist **iscorec;
 
 	if( L->progress && iadd < 500 ) fprintf( stderr, "\rnadd = %d, %d / %d", L->nadd, iadd, L->nadd );
 
@@ -1197,7 +1198,7 @@ static void add_one( void *vctx, int tid, int iadd )
 }
 
 int addsingle_align( const addsingle_opts *o, const scoring *sc, int njob, char **seqin,
-                     double **iscore, double **nscore, localhom **lh,
+                     hdist **iscore, double **nscore, localhom **lh,
                      char ***alnout, int **orderout, add_gappos ***deletelistout )
 {
 	int nadd = o->nadd, norg = njob - nadd, njobc = norg + 1;
@@ -1205,7 +1206,7 @@ int addsingle_align( const addsingle_opts *o, const scoring *sc, int njob, char 
 	int *nlen, *ordertable, *follows, *istherenewgap, **newgaplist, *newgaplist_compact, *posmap, **follower;
 	int *alnleninnode, *nogaplen, *order, *effdum;
 	char **seq, *originalgaps = NULL, *tmpseq, c_alg;
-	double **iscoreo;
+	hdist **iscoreo;
 	add_gappos **deletelist = NULL;
 	blocktorealign *realign;
 	otree t;

@@ -950,9 +950,32 @@ Done:
   lookups; a 32 x 32 table does not help).  One thread: aat FFT-NS-2
   450 -> 297 s, tms FFT-NS-i 497 -> 299 s.
 
-Open: distances as float (half the memory, values change: needs a
-quality check); `alignable_region` and `commongappick` in refinement;
-avoiding the all-pairs second pass for very large N (FAMSA-style).
+- FFT drivers keep their string rows between calls (fft_state row
+  pools) instead of calloc'ing 3 x (clus1+clus2) rows of alloclen bytes
+  per call (15% of refinement time in calloc/memset, callgrind on TNF);
+  commongappick works row by row.  Outputs identical.  tms FFT-NS-i
+  299 -> 194 s (497 s before the kernel).
+- Distance half-matrices of `float` (`hdist`, halfmtx.h; double in the
+  compat build), computed in double.  zf-CCHH (88345 sequences) peaks at
+  15.6 GB instead of 30.8 GB, so FFT-NS-2 now completes all 94 HomFam
+  families at 12 jobs.  15 corpus alignments change (p_med: 99.99% of
+  pairs as before).  Quality, double -> float:
+
+  | suite / mode | SP | TC | better / worse |
+  |---|---|---|---|
+  | BAliBASE FFT-NS-2 | +0.0001 | 0 | 1 / 0 |
+  | BAliBASE FFT-NS-i | -0.0000 | +0.0002 | 6 / 6 |
+  | BAliBASE NW-NS-i | +0.0001 | +0.0019 | 7 / 7 |
+  | BAliBASE PartTree | 0 | 0 | 0 / 0 |
+  | BAliBASE L-INS-i | -0.0000 | 0 | 1 / 2 |
+  | BAliBASE G-INS-i | -0.0000 | -0.0001 | 0 / 1 |
+  | BAliBASE E-INS-i | 0 | 0 | 0 / 0 |
+  | HomFam FFT-NS-2 (92) | +0.0014 | +0.0038 | 24 / 25 |
+  | HomFam PartTree (94) | -0.0019 | -0.0018 | 26 / 24 (p 0.89) |
+
+Open: `alignable_region` (6-10% of refinement); the residue lookups of
+the SP kernel; avoiding the all-pairs second pass for very large N
+(FAMSA-style).
 
 ### Lessons for M2+
 

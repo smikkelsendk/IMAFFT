@@ -81,7 +81,7 @@ typedef struct {
 	int nseq;
 	char **aln;
 	const int *selfscore;
-	double **mtx;
+	hdist **mtx;
 	const uint64_t *masks;   /* residue masks of aln, or NULL */
 	int nw;
 } msadist_ctx;
@@ -115,7 +115,7 @@ static void msa_distance_row( void *vctx, int tid, int i )
 	}
 }
 
-static void msa_distances( const scoring *sc, int nseq, char **aln, const int *selfscore, double **mtx, int nthreads )
+static void msa_distances( const scoring *sc, int nseq, char **aln, const int *selfscore, hdist **mtx, int nthreads )
 {
 	msadist_ctx c;
 	c.sc = sc;
@@ -539,7 +539,8 @@ int progressive_align( const progressive_opts *o, const scoring *sc, int nseq, c
 {
 	int i, iguidetree, maxlen = 0, alloclen, nunknown, nadd = o->nadd, norg = nseq - o->nadd;
 	int *nlen, *order, *selfscore = NULL;
-	double **mtx = NULL, *eff, *mindist = NULL;
+	hdist **mtx = NULL;
+	double *eff, *mindist = NULL;
 	int *nearest = NULL;
 	char **bseq = NULL, *mergeoralign = NULL, *originalgaps = NULL;
 	guide_step *steps;

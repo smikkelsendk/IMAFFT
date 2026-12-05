@@ -8,6 +8,8 @@
 #ifndef CMAFFT_TBFAST_H
 #define CMAFFT_TBFAST_H
 
+#include "halfmtx.h"
+
 #include "scoring.h"
 #include "pairwise.h"
 #include "localhom.h"
@@ -50,6 +52,6 @@ void tbfast_opts_default( tbfast_opts *o );
  * sequence (add.h); otherwise it is set to NULL.  With nadd, seq[0..nseq-nadd)
  * must be aligned; their all-gap columns are removed in place (as upstream). */
 int tbfast_align( const tbfast_opts *o, const scoring *scpair, const scoring *sc, int nseq, char **seq,
-                  char ***aln, int **order, double ***hat2, localhom ***hat3, add_gappos ***deletelist );
+                  char ***aln, int **order, hdist ***hat2, localhom ***hat3, add_gappos ***deletelist );
 
 #endif

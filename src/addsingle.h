@@ -13,6 +13,8 @@
 #ifndef CMAFFT_ADDSINGLE_H
 #define CMAFFT_ADDSINGLE_H
 
+#include "halfmtx.h"
+
 #include "scoring.h"
 #include "localhom.h"
 #include "add.h"
@@ -46,7 +48,7 @@ void addsingle_opts_default( addsingle_opts *o );
  * On success *aln receives njob aligned rows, *order the output order (--reorder) and, with keeplength,
  * *deletelist the residues deleted from each added sequence. */
 int addsingle_align( const addsingle_opts *o, const scoring *sc, int njob, char **seq,
-                     double **iscore, double **nscore, localhom **lh,
+                     hdist **iscore, double **nscore, localhom **lh,
                      char ***aln, int **order, add_gappos ***deletelist );
 
 #endif

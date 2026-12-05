@@ -10,6 +10,8 @@
 #ifndef CMAFFT_PAIRWISE_H
 #define CMAFFT_PAIRWISE_H
 
+#include "halfmtx.h"
+
 #include "scoring.h"
 #include "localhom.h"
 
@@ -34,7 +36,7 @@ void pairwise_opts_default( pairwise_opts *o );
 /* Align all pairs of the (ungapped) sequences seq.  dist (halfmtx.h,
  * nseq x nseq) receives the distances; lh (localhom.h) the blocks.
  * sc is the scoring of the pairwise stage. */
-void pairwise_all( const pairwise_opts *o, const scoring *sc, int nseq, char **seq, double **dist, localhom **lh );
+void pairwise_all( const pairwise_opts *o, const scoring *sc, int nseq, char **seq, hdist **dist, localhom **lh );
 
 /* pairlocalalign -Y (--addfragments etc.): only the pairs of an existing
  * sequence i < nseq-nadd and an added one j; dist[i][j-norg] and

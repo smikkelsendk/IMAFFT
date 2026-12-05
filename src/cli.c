@@ -992,14 +992,14 @@ static int refine_threads( const options *o, int alnlen )
  *   -p $parallelizationstrategy $scoreoutarg -K $nadd
  * Replaces *aln (and *order) with the refined alignment. */
 static void iterative_refinement( const options *o, char seqtype, int nseq, char ***aln, int **order,
-                                  double **hat2, localhom **hat3 )
+                                  hdist **hat2, localhom **hat3 )
 {
 	argvec av = { 0, 0, NULL };
 	scoring_opts so;
 	refine_opts ro;
 	scoring sc;
 	char buf[512], **refined;
-	double **dist;
+	hdist **dist;
 	int maxdist, i;
 	/* FFT-NS-i: distances from the alignment (dndpre); also after PartTree */
 	int ktuples = !strcmp( o->distance, "ktuples" ) || !strcmp( o->distance, "parttree" );
@@ -1176,7 +1176,7 @@ static void keep_input( int n, char ***alnseq, char ***inseq )
 }
 
 static int run_tbfast( const options *o, char *seqtype, int nseq, char **seq, char ***aln, int **order,
-                       double ***hat2, localhom ***hat3, add_gappos ***deletelist )
+                       hdist ***hat2, localhom ***hat3, add_gappos ***deletelist )
 {
 	argvec av = { 0, 0, NULL };
 	scoring_opts sop, so;
@@ -1402,7 +1402,8 @@ static int run_addsingle( const options *o, char *seqtype, int nseq, char **seq,
 	scoring sc;
 	int maxdist, naive = 0, i, rc, nadd = o->nadd, norg = nseq - o->nadd;
 	int multi = !strcmp( o->distance, "multi" ), ktuples = !strcmp( o->distance, "ktuples" );
-	double **iscore = NULL, **dist, **nscore = NULL;
+	hdist **iscore = NULL, **dist;
+	double **nscore = NULL;
 	localhom **lh, **lhr = NULL;
 	pairwise_opts po;
 	addsingle_opts ao;
@@ -1471,15 +1472,15 @@ static int run_addsingle( const options *o, char *seqtype, int nseq, char **seq,
 	po.alg = PAIRWISE_LOCAL;
 	if( multi )
 	{
-		dist = xmalloc( ( norg > 0 ? norg : 1 ) * sizeof( double * ) );
-		for( i=0; i<norg; i++ ) dist[i] = xmalloc( ( nadd > 0 ? nadd : 1 ) * sizeof( double ) );
+		double **rdist = xmalloc( ( norg > 0 ? norg : 1 ) * sizeof( double * ) );
+		for( i=0; i<norg; i++ ) rdist[i] = xmalloc( ( nadd > 0 ? nadd : 1 ) * sizeof( double ) );
 		lh = lh_rect_new( norg, nadd );
-		pairwise_add( &po, &sc, nseq, nadd, seq, dist, lh );
-		nscore = rectmtx_hat2_roundtrip( dist, norg, nadd );
+		pairwise_add( &po, &sc, nseq, nadd, seq, rdist, lh );
+		nscore = rectmtx_hat2_roundtrip( rdist, norg, nadd );
 		lhr = po.store_localhom ? lh_rect_hat3_roundtrip( lh, norg, nadd ) : lh_rect_new( norg, nadd );
 		lh_rect_free( lh, norg, nadd );
-		for( i=0; i<norg; i++ ) free( dist[i] );
-		free( dist );
+		for( i=0; i<norg; i++ ) free( rdist[i] );
+		free( rdist );
 	}
 	else
 	{
@@ -1891,7 +1892,7 @@ int main( int argc, char **argv )
 		/* L-INS, G-INS, E-INS: tbfast (with pairlocalalign), then dvtditr */
 		seqset in;
 		char seqtype = !strcmp( o.seqtype, "-D" ) ? 'd' : !strcmp( o.seqtype, "-P" ) ? 'p' : 0;
-		double **hat2 = NULL;
+		hdist **hat2 = NULL;
 		localhom **hat3 = NULL;
 		int i;
 

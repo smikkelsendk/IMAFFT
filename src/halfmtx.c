@@ -4,20 +4,20 @@
 #include <stdlib.h>
 #include <string.h>
 
-double **halfmtx_alloc( int n )
+hdist **halfmtx_alloc( int n )
 {
 	int i;
-	double **m = calloc( (size_t)n + 1, sizeof( double * ) );
+	hdist **m = calloc( (size_t)n + 1, sizeof( hdist * ) );
 	if( !m ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
 	for( i=0; i<n; i++ )
 	{
-		m[i] = calloc( (size_t)( n - i ), sizeof( double ) );
+		m[i] = calloc( (size_t)( n - i ), sizeof( hdist ) );
 		if( !m[i] ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
 	}
 	return m;
 }
 
-void halfmtx_free( double **m, int n )
+void halfmtx_free( hdist **m, int n )
 {
 	int i;
 	if( !m ) return;
@@ -29,19 +29,19 @@ void halfmtx_free( double **m, int n )
  * with "%#6.3f", twelve per line and a line break after each row, and read
  * back six characters at a time (input_new), so a value wider than six
  * characters shifts the ones after it, as upstream. */
-double **halfmtx_hat2_roundtrip( double **m, int n )
+hdist **halfmtx_hat2_roundtrip( hdist **m, int n )
 {
 #ifndef CMAFFT_UPSTREAM_QUIRKS
 	{
 		/* the values themselves: upstream's text has 3 decimals, and a
 		 * value of 100 or more shifts every value read after it */
-		double **c = halfmtx_alloc( n );
+		hdist **c = halfmtx_alloc( n );
 		int i, j;
 		for( i=0; i<n; i++ ) for( j=0; j<n-i; j++ ) c[i][j] = m[i][j];
 		return c;
 	}
 #endif
-	double **r = halfmtx_alloc( n );
+	hdist **r = halfmtx_alloc( n );
 	size_t cap = 1024, len = 0, pos = 0;
 	char *text = malloc( cap ), buf[64];
 	int i, j, k;

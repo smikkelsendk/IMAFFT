@@ -339,12 +339,13 @@ static int check_alphabet( const scoring *sc, int nseq, char **seq )
 }
 
 int tbfast_align( const tbfast_opts *o, const scoring *scpair, const scoring *sc, int nseq, char **seq,
-                  char ***alnout, int **orderout, double ***hat2, localhom ***hat3, add_gappos ***deletelist )
+                  char ***alnout, int **orderout, hdist ***hat2, localhom ***hat3, add_gappos ***deletelist )
 {
 	int i, maxlen = 0, alloclen, constraint = o->fastathreshold >= 0.0001;
 	int nadd = o->nadd, norg = nseq - o->nadd;
 	char *mergeoralign = NULL, *originalgaps = NULL;
-	double **dist, *eff;
+	hdist **dist;
+	double *eff;
 	localhom **lh = NULL;
 	guide_step *steps;
 	char **bseq;

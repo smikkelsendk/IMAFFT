@@ -537,7 +537,8 @@ static int splitseq( pt_ctx *c, pt_scores *scores, int nin, int uniform, int qin
 	int i, j, ii, jj, val, aligned, belongto, selfscore0, npick, nyuko, nkouho, picktmp, rn, first;
 	int *picks, *s_p_map, *s_y_map, *pickkouho, *tsukau, *yukos, *y_o_map, *numin, *treeorder;
 	int *table1;
-	double **pickmtx, **dfromcp, **dfromc, maxdist, minscore;
+	hdist **pickmtx;
+	double **dfromcp, **dfromc, maxdist, minscore;
 	pt_scores **outs;
 	guide_step *steps = NULL;
 	int **members = NULL;
@@ -630,8 +631,8 @@ static int splitseq( pt_ctx *c, pt_scores *scores, int nin, int uniform, int qin
 	treeorder = xcalloc( npick + 1, sizeof( int ) );
 	yukos = xcalloc( npick, sizeof( int ) );
 	y_o_map = xcalloc( npick+1, sizeof( int ) );
-	pickmtx = xcalloc( npick, sizeof( double * ) );
-	for( i=0; i<npick; i++ ) pickmtx[i] = xcalloc( npick - i, sizeof( double ) );
+	pickmtx = xcalloc( npick, sizeof( hdist * ) );
+	for( i=0; i<npick; i++ ) pickmtx[i] = xcalloc( npick - i, sizeof( hdist ) );
 
 	for( i=0; i<nin; i++ ) s_p_map[i] = -1;
 	for( i=0; i<npick; i++ ) s_p_map[picks[i]] = i;
@@ -785,7 +786,7 @@ static int splitseq( pt_ctx *c, pt_scores *scores, int nin, int uniform, int qin
 	}
 	free_rows( dfromcp, npick );   /* the rows dfromc points to */
 	free( dfromc );
-	free_rows( pickmtx, npick );
+	halfmtx_free( pickmtx, npick );
 
 	aligned = 1;
 	for( i=0; i<nyuko; i++ )

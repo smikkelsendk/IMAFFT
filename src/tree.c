@@ -30,7 +30,7 @@ typedef struct bchain {
 
 /* nearest active cluster to pos.  freed (or NULL) marks the rows upstream has
    freed (efffree): reading one is a NULL dereference there, reported as -1. */
-static int setnearest( bchain *acpt, double **eff, const char *freed, double *mindisfrompt, int *nearestpt, int pos )
+static int setnearest( bchain *acpt, hdist **eff, const char *freed, double *mindisfrompt, int *nearestpt, int pos )
 {
 	int j, nearest = -1;
 	double tmp, mindisfrom = 999.9;
@@ -61,7 +61,7 @@ static int setnearest( bchain *acpt, double **eff, const char *freed, double *mi
 	return 0;
 }
 
-int guide_tree_cluster( int nseq, double **eff, double sueff, int efffree, int treestr, guide_step *steps )
+int guide_tree_cluster( int nseq, hdist **eff, double sueff, int efffree, int treestr, guide_step *steps )
 {
 	int rc = 0, i, k, im = -1, jm = -1, prevnode;
 	int miniim, maxiim, minijm, maxijm;
@@ -217,11 +217,12 @@ out:
 /* ---- constrained UPGMA (--merge) --------------------------------------- */
 
 /* increaseintergroupdistanceshalfmtx */
-static void raise_intergroup_distances( double **eff, int ngroup, int *const *groups, int nseq )
+static void raise_intergroup_distances( hdist **eff, int ngroup, int *const *groups, int nseq )
 {
 	int nwarned = 0, i, k, m, s1, s2, sl, ss;
 	int *tft = xcalloc( nseq, sizeof( int ) ), *others = xcalloc( nseq + 1, sizeof( int ) );
-	double maxdist, dtmp, *dptr;
+	double maxdist, dtmp;
+	hdist *dptr;
 
 	fprintf( stderr, "\n" );
 	for( i=0; i<ngroup; i++ )
@@ -293,7 +294,7 @@ static void ps_clear( pairset *p )
 	p->n = 0;
 }
 
-int guide_tree_cluster_constrained( int nseq, double **eff, double sueff, int ngroup, int *const *groups,
+int guide_tree_cluster_constrained( int nseq, hdist **eff, double sueff, int ngroup, int *const *groups,
                                     guide_step *steps )
 {
 	int i, j, k, im = -1, jm = -1, prevnode, rc = 0;

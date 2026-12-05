@@ -725,7 +725,8 @@ typedef struct {
 	char **bseq, **dseq;
 	int *thereisxineachseq;
 	double *selfscore;
-	double **dist;
+	hdist **dist;          /* half matrix (pairwise_all) */
+	double **rdist;        /* or rectangular (pairwise_add) */
 	localhom **lh;
 	pw_thread *th;
 } pw_ctx;
@@ -912,7 +913,11 @@ static void pw_row( void *vctx, int tid, int i )
 	int j, j0 = c->rect ? c->norg : i+1, base = c->rect ? c->norg : i;
 	fprintf( stderr, "% 5d / %d\r", i, c->nseq );
 	for( j=j0; j<c->nseq; j++ )
-		c->dist[i][j-base] = pw_pair( c, c->th + tid, i, j, c->lh ? c->lh[i]+j-base : NULL );
+	{
+		double d = pw_pair( c, c->th + tid, i, j, c->lh ? c->lh[i]+j-base : NULL );
+		if( c->rect ) c->rdist[i][j-base] = d;
+		else c->dist[i][j-base] = d;
+	}
 }
 
 /* pairlocalalign -Y (alg 'Y', nadd > 0): local alignment of every existing
@@ -927,7 +932,7 @@ void pairwise_add( const pairwise_opts *o, const scoring *sc, int nseq, int nadd
 	c.alg = PAIRWISE_LOCAL;
 	c.rect = 1;
 	c.norg = nseq - nadd;
-	c.dist = dist;
+	c.rdist = dist;
 	c.lh = lh;
 	pw_ctx_selfscores( &c );
 	pw_ctx_threads( &c, nthreads, 0 );
@@ -935,7 +940,7 @@ void pairwise_add( const pairwise_opts *o, const scoring *sc, int nseq, int nadd
 	pw_ctx_free( &c, nthreads );
 }
 
-void pairwise_all( const pairwise_opts *o, const scoring *sc, int nseq, char **seqin, double **dist, localhom **lh )
+void pairwise_all( const pairwise_opts *o, const scoring *sc, int nseq, char **seqin, hdist **dist, localhom **lh )
 {
 	pw_ctx c;
 	int nthreads = par_nthreads( o->nthreads );

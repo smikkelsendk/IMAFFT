@@ -2,6 +2,8 @@
 #ifndef CMAFFT_TREE_H
 #define CMAFFT_TREE_H
 
+#include "halfmtx.h"
+
 /* One merge step of a guide tree with n leaves (n-1 steps, the last is the
  * root).  Side k (0 or 1) is either a leaf (child[k] == -1) or the result of
  * an earlier step child[k]; member[k] is the smallest sequence index in it. */
@@ -16,7 +18,7 @@ typedef struct {
  * with MAFFT's mixed linkage:
  *   d(new, x) = min(d0, d1) * (1 - sueff) + (d0 + d1) * sueff / 2
  * (sueff 0 = single linkage, 1 = average of the two).  steps has n-1 entries. */
-int guide_tree_cluster( int n, double **dist, double sueff, int efffree, int treestr, guide_step *steps );
+int guide_tree_cluster( int n, hdist **dist, double sueff, int efffree, int treestr, guide_step *steps );
 /* Returns -1 where upstream reads out of range (no distance below its 999.9
  * sentinel at the first merge) or, with efffree (rows freed as clusters are
  * merged, as tbfast, addsingle, splittbfast and some disttbfast calls do),
@@ -36,7 +38,7 @@ int guide_tree_cluster( int n, double **dist, double sueff, int efffree, int tre
  * tried.  groups: ngroup disjoint, -1 terminated lists.  Branch lengths
  * are clamped at 0.  Returns -1 (with MAFFT's message) if no join is
  * possible. */
-int guide_tree_cluster_constrained( int n, double **dist, double sueff, int ngroup, int *const *groups,
+int guide_tree_cluster_constrained( int n, hdist **dist, double sueff, int ngroup, int *const *groups,
                                     guide_step *steps );
 
 /* Guide tree from nearest earlier neighbours (compacttreegivendist +

@@ -85,7 +85,7 @@ static double hat2_round( double v )
 	return atof( buf );
 }
 
-double **refine_distance_matrix( const scoring *sc, int nseq, char **aln, int maxdist, int nthreads )
+hdist **refine_distance_matrix( const scoring *sc, int nseq, char **aln, int maxdist, int nthreads )
 {
 	return refine_distance_matrix_ex( sc, nseq, aln, maxdist, 0, nthreads );
 }
@@ -95,7 +95,7 @@ typedef struct {
 	int nseq, maxdist, naive;
 	char **aln;
 	const double *selfscore;
-	double **mtx;
+	hdist **mtx;
 	const uint64_t *masks;   /* residue masks of aln, or NULL */
 	int nw;
 } dndpre_ctx;
@@ -134,9 +134,10 @@ static void dndpre_row( void *vctx, int tid, int i )
 	}
 }
 
-double **refine_distance_matrix_ex( const scoring *sc, int nseq, char **aln, int maxdist, int naive, int nthreads )
+hdist **refine_distance_matrix_ex( const scoring *sc, int nseq, char **aln, int maxdist, int naive, int nthreads )
 {
-	double **mtx = halfmtx_alloc( nseq ), *selfscore = xcalloc( nseq, sizeof( double ) );
+	hdist **mtx = halfmtx_alloc( nseq );
+	double *selfscore = xcalloc( nseq, sizeof( double ) );
 	dndpre_ctx c;
 	int i;
 
@@ -1042,7 +1043,7 @@ static void counteff_simple( int nseq, const rtree *t, double *node )
 	free( eff );
 }
 
-void refine_alignment( const refine_opts *o, const scoring *sc, int nseq, char **aln, double **dist,
+void refine_alignment( const refine_opts *o, const scoring *sc, int nseq, char **aln, hdist **dist,
                        localhom **lh, char ***out, int **orderout )
 {
 	refine_ctx c;

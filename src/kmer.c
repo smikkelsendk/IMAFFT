@@ -115,7 +115,7 @@ static int common_tuples( const int *table, const int *pointt, int *memo, int *c
 typedef struct {
 	int nseq, tsize, nthreads;
 	int **pointt, **memo, **ct, **table;
-	double **mtx;
+	hdist **mtx;
 } kmer_rows;
 
 static void kmer_row( void *ctx, int tid, int i )
@@ -216,10 +216,10 @@ static void scratch_free( kmer_scratch *w )
 	free( w->memo ); free( w->ct ); free( w->table );
 }
 
-double **kmer_distance_matrix( const scoring *sc, int nseq, char **seq, int *nunknown, int nthreads )
+hdist **kmer_distance_matrix( const scoring *sc, int nseq, char **seq, int *nunknown, int nthreads )
 {
 	int i, j;
-	double **mtx;
+	hdist **mtx;
 	kmer_prep k;
 	kmer_scratch w;
 	kmer_rows r;
@@ -273,7 +273,8 @@ typedef struct {
 	kmer_scratch *w;
 	int nseq, norg;
 	double *selfscore;
-	double **imtx, **nmtx;
+	hdist **imtx;
+	double **nmtx;
 } add_ctx;
 
 static void add_self_row( void *vctx, int tid, int i )
@@ -318,7 +319,7 @@ static void add_row( void *vctx, int tid, int i )
 	for( p=k->pointt[i]; *p != END_OF_VEC; p++ ) table[*p] = 0;
 }
 
-void kmer_distance_add( const scoring *sc, int nseq, int norg, char **seq, double **imtx, double **nmtx,
+void kmer_distance_add( const scoring *sc, int nseq, int norg, char **seq, hdist **imtx, double **nmtx,
                         int *nunknown, int nthreads )
 {
 	kmer_prep k;
