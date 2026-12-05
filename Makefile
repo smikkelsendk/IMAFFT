@@ -113,6 +113,11 @@ $(BUILD)/unit/diff_scoring: tests/unit/diff_scoring.c $(UPOBJ) $(BUILD)/uobj/sco
 	@mkdir -p $(dir $@)
 	@$(CC) -std=gnu99 -ffp-contract=off -w -Denablemultithread -I$(UPSTREAM) $(CFLAGS) -o $@ $^ $(LDLIBS)
 
+# self_*: cmafft's own code against reference loops (no upstream objects)
+$(BUILD)/unit/self_spscore: tests/unit/self_spscore.c $(BUILD)/obj/spscore.o $(BUILD)/obj/scoring.o $(BUILD)/obj/matrices.o $(BUILD)/obj/alphabet.o
+	@mkdir -p $(dir $@)
+	@$(CC) $(MYCFLAGS) -Isrc -o $@ $^ $(LDLIBS)
+
 unit: $(UNIT)
 	@for t in $(UNIT); do $$t 2>/dev/null | tail -1; [ $${PIPESTATUS[0]} = 0 ] || exit 1; done
 

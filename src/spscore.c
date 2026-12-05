@@ -5,6 +5,7 @@
  *
  * Derived from MAFFT (Copyright (c) 2009 Kazutaka Katoh, BSD license).
  */
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -57,6 +58,117 @@ double sp_pairscore( const scoring *sc, const char *seq1, const char *seq2, int 
 	return (double)( v + opens * penal );
 }
 
+/* ---- residue masks ------------------------------------------------------
+ *
+ * The same score from one bit per column (1: residue).  Per 64 columns,
+ * with ra, rb the residue bits of the two strings and D = ~(ra | rb) the
+ * gap-gap columns:
+ *   - residue pairs: the bits of ra & rb, one table lookup each;
+ *   - gap runs of a: a live column with a gap in a (rb & ~ra) opens a run
+ *     when the previous live column has a residue in a.  "Previous live
+ *     column in ra" is ra spread forward over the gap-gap columns after it
+ *     (F: adding a run's lowest bit to D clears exactly that run), so the
+ *     openings are popcount( (rb & ~ra) & ((ra | F) << 1) ).  Before the
+ *     first column a counts as a residue (lasta = 0).
+ * Gap runs of b likewise.  All integers: the result equals the loops'. */
+
+int sp_mask_words( int len )
+{
+	return ( len + 63 ) >> 6;
+}
+
+void sp_mask_build( uint64_t *m, const char *seq, int len )
+{
+	const unsigned char *s = (const unsigned char *)seq;
+	int w, nw = sp_mask_words( len ), k = 0;
+	for( w=0; w<nw; w++ ) m[w] = 0;
+#ifdef __SSE2__
+	{
+		const __m128i gap = _mm_set1_epi8( '-' );
+		for( ; k+16<=len; k+=16 )
+		{
+			unsigned res = ~(unsigned)_mm_movemask_epi8( _mm_cmpeq_epi8( _mm_loadu_si128( (const __m128i *)( s+k ) ), gap ) ) & 0xffffu;
+			m[k>>6] |= (uint64_t)res << ( k & 63 );
+		}
+	}
+#endif
+	for( ; k<len; k++ )
+		if( s[k] != '-' ) m[k>>6] |= (uint64_t)1 << ( k & 63 );
+}
+
+uint64_t *sp_masks_new( int n, char **seq, int len )
+{
+	int i, nw = sp_mask_words( len );
+	uint64_t *m = malloc( (size_t)( n ? n : 1 ) * ( nw ? nw : 1 ) * sizeof( uint64_t ) );
+	if( !m ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+	for( i=0; i<n; i++ ) sp_mask_build( m + (size_t)i * nw, seq[i], len );
+	return m;
+}
+
+uint64_t *sp_masks_aligned( int n, char **seq, int *nw )
+{
+	int i, len = n ? (int)strlen( seq[0] ) : 0;
+	for( i=1; i<n; i++ )
+		if( (int)strlen( seq[i] ) != len ) return NULL;
+	*nw = sp_mask_words( len );
+	return sp_masks_new( n, seq, len );
+}
+
+static inline __attribute__((always_inline)) long long pair_masked_body( const int (*dis)[128], const char *seq1, const char *seq2,
+                                                                         const uint64_t *ma, const uint64_t *mb, int nw, long long penal )
+{
+	const unsigned char *a = (const unsigned char *)seq1, *b = (const unsigned char *)seq2;
+	long long v = 0, opens = 0;
+	uint64_t ta = 1, tb = 1;   /* the column before: residue (a, b), or gap-gap after one */
+	int w;
+	for( w=0; w<nw; w++ )
+	{
+		uint64_t ra = ma[w], rb = mb[w], d = ~( ra | rb ), both = ra & rb, pa, pb, s;
+		s = ( ( ra << 1 ) | ta ) & d;
+		pa = ra | ( d & ~( d + s ) );
+		s = ( ( rb << 1 ) | tb ) & d;
+		pb = rb | ( d & ~( d + s ) );
+		opens += __builtin_popcountll( rb & ~ra & ( ( pa << 1 ) | ta ) )
+		       + __builtin_popcountll( ra & ~rb & ( ( pb << 1 ) | tb ) );
+		ta = pa >> 63;
+		tb = pb >> 63;
+		while( both )
+		{
+			int k = ( w << 6 ) + __builtin_ctzll( both );
+			both &= both - 1;
+			v += dis[a[k]][b[k]];
+		}
+	}
+	return v + opens * penal;
+}
+
+static long long pair_masked_generic( const int (*dis)[128], const char *a, const char *b, const uint64_t *ma, const uint64_t *mb, int nw, long long penal )
+{
+	return pair_masked_body( dis, a, b, ma, mb, nw, penal );
+}
+
+#if defined( __GNUC__ ) && ( defined( __x86_64__ ) || defined( __i386__ ) )
+__attribute__((target("popcnt")))
+static long long pair_masked_popcnt( const int (*dis)[128], const char *a, const char *b, const uint64_t *ma, const uint64_t *mb, int nw, long long penal )
+{
+	return pair_masked_body( dis, a, b, ma, mb, nw, penal );
+}
+#define HAVE_POPCNT_VARIANT 1
+#endif
+
+long long sp_pair_masked( const int (*dis)[128], const char *a, const char *b, const uint64_t *ma, const uint64_t *mb, int nw, long long penal )
+{
+#ifdef HAVE_POPCNT_VARIANT
+	if( __builtin_cpu_supports( "popcnt" ) ) return pair_masked_popcnt( dis, a, b, ma, mb, nw, penal );
+#endif
+	return pair_masked_generic( dis, a, b, ma, mb, nw, penal );
+}
+
+double sp_pairscore_masked( const scoring *sc, const char *seq1, const char *seq2, const uint64_t *m1, const uint64_t *m2, int nw, int penal )
+{
+	return (double)sp_pair_masked( (const int (*)[128])sc->amino_dis, seq1, seq2, m1, m2, nw, penal );
+}
+
 /* one pair of intergroup_score; T is the type of the sum */
 #define INTERGROUP_PAIR( T, dis, pen ) do { \
 	T tmpscore = 0; \
@@ -96,6 +208,33 @@ double sp_intergroup_score( const scoring *sc, char **seq1, char **seq2, const d
 	int i, j, k, len2 = len - 2;
 	unsigned char ms1, ms2;
 	double efficient, value = 0.0;
+
+	/* With integer scores and a zero gap row and column, a pair's sum is
+	 * sp_pairscore's on these tables (the quirky gap-row additions add 0;
+	 * a gap run, as there, is a run of one string's gaps among the columns
+	 * that are not gap-gap), so the masked kernel gives the same integer. */
+	if( sc->dis_integral )
+	{
+		int gapzero = 1;
+		for( k=0; k<128 && gapzero; k++ )
+			if( sc->amino_dis_cw_int['-'][k] || sc->amino_dis_cw_int[k]['-'] ) gapzero = 0;
+		if( gapzero )
+		{
+			int nw = sp_mask_words( len );
+			uint64_t *m1 = sp_masks_new( clus1, seq1, len ), *m2 = sp_masks_new( clus2, seq2, len );
+			for( i=0; i<clus1; i++ )
+				for( j=0; j<clus2; j++ )
+				{
+					long long tmpscore = sp_pair_masked( (const int (*)[128])sc->amino_dis_cw_int, seq1[i], seq2[j],
+					                                     m1 + (size_t)i * nw, m2 + (size_t)j * nw, nw, sc->penalty );
+					efficient = eff1[i] * eff2[j];
+					value += (double)tmpscore * efficient;
+				}
+			free( m1 );
+			free( m2 );
+			return value;
+		}
+	}
 
 	for( i=0; i<clus1; i++ )
 	{

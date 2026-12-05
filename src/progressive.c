@@ -82,6 +82,8 @@ typedef struct {
 	char **aln;
 	const int *selfscore;
 	double **mtx;
+	const uint64_t *masks;   /* residue masks of aln, or NULL */
+	int nw;
 } msadist_ctx;
 
 static void msa_distance_row( void *vctx, int tid, int i )
@@ -98,7 +100,10 @@ static void msa_distance_row( void *vctx, int tid, int i )
 			d = 2.0;
 		else
 		{
-			d = ( 1.0 - sp_pairscore( c->sc, c->aln[i], c->aln[j], c->sc->penalty_dist ) / bunbo ) * 2.0;
+			double ps = c->masks
+				? sp_pairscore_masked( c->sc, c->aln[i], c->aln[j], c->masks + (size_t)i * c->nw, c->masks + (size_t)j * c->nw, c->nw, c->sc->penalty_dist )
+				: sp_pairscore( c->sc, c->aln[i], c->aln[j], c->sc->penalty_dist );
+			d = ( 1.0 - ps / bunbo ) * 2.0;
 			if( d > 10 ) d = 10.0;
 		}
 		if( d < 0.0 )
@@ -118,7 +123,9 @@ static void msa_distances( const scoring *sc, int nseq, char **aln, const int *s
 	c.aln = aln;
 	c.selfscore = selfscore;
 	c.mtx = mtx;
+	c.masks = sp_masks_aligned( nseq, aln, &c.nw );
 	par_for( par_nthreads( nthreads ), nseq-1, msa_distance_row, &c );
+	free( (void *)c.masks );
 }
 
 /* nearest earlier sequence from the alignment (msacompactdisthalfmtxthread
@@ -130,6 +137,8 @@ typedef struct {
 	const int *selfscore;
 	double *mindist;
 	int *nearest;
+	const uint64_t *masks;   /* residue masks of aln, or NULL */
+	int nw;
 } msanear_ctx;
 
 static void msa_nearest_row( void *vctx, int tid, int i )
@@ -146,7 +155,10 @@ static void msa_nearest_row( void *vctx, int tid, int i )
 			d = 2.0;
 		else
 		{
-			d = ( 1.0 - sp_pairscore( c->sc, c->aln[i], c->aln[j], c->sc->penalty_dist ) / bunbo ) * 2.0;
+			double ps = c->masks
+				? sp_pairscore_masked( c->sc, c->aln[i], c->aln[j], c->masks + (size_t)i * c->nw, c->masks + (size_t)j * c->nw, c->nw, c->sc->penalty_dist )
+				: sp_pairscore( c->sc, c->aln[i], c->aln[j], c->sc->penalty_dist );
+			d = ( 1.0 - ps / bunbo ) * 2.0;
 			if( d > 10 ) d = 10.0;
 		}
 		dx = d + kmer_preferenceval( i, j, c->nseq );
@@ -171,7 +183,9 @@ static void msa_nearest( const scoring *sc, int nseq, char **aln, const int *sel
 	c.selfscore = selfscore;
 	c.mindist = mindist;
 	c.nearest = nearest;
+	c.masks = sp_masks_aligned( nseq, aln, &c.nw );
 	par_for( par_nthreads( nthreads ), nseq, msa_nearest_row, &c );
+	free( (void *)c.masks );
 	for( i=0; i<nseq; i++ ) mindist[i] -= kmer_preferenceval( i, nearest[i], nseq );
 }
 

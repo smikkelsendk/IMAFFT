@@ -96,6 +96,8 @@ typedef struct {
 	char **aln;
 	const double *selfscore;
 	double **mtx;
+	const uint64_t *masks;   /* residue masks of aln, or NULL */
+	int nw;
 } dndpre_ctx;
 
 static void dndpre_row( void *vctx, int tid, int i )
@@ -111,7 +113,13 @@ static void dndpre_row( void *vctx, int tid, int i )
 		if( bunbo == 0.0 )
 			mtxv = c->maxdist;
 		else
-			mtxv = c->maxdist * ( 1.0 - sp_pairscore( c->sc, c->aln[i], c->aln[j], c->naive ? 0 : c->sc->penalty ) / bunbo );
+		{
+			int pen = c->naive ? 0 : c->sc->penalty;
+			double ps = c->masks
+				? sp_pairscore_masked( c->sc, c->aln[i], c->aln[j], c->masks + (size_t)i * c->nw, c->masks + (size_t)j * c->nw, c->nw, pen )
+				: sp_pairscore( c->sc, c->aln[i], c->aln[j], pen );
+			mtxv = c->maxdist * ( 1.0 - ps / bunbo );
+		}
 		if( mtxv < 0.0 )
 		{
 			fprintf( stderr, "WARNING: negative distance, mtxv = %f\n", mtxv );
@@ -142,7 +150,9 @@ double **refine_distance_matrix_ex( const scoring *sc, int nseq, char **aln, int
 	c.aln = aln;
 	c.selfscore = selfscore;
 	c.mtx = mtx;
+	c.masks = sp_masks_aligned( nseq, aln, &c.nw );
 	par_for( par_nthreads( nthreads ), nseq-1, dndpre_row, &c );
+	free( (void *)c.masks );
 	free( selfscore );
 	return mtx;
 }
