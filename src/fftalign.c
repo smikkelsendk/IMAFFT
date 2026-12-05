@@ -60,6 +60,8 @@ struct fft_state {
 	/* merge sort */
 	segment **work;
 	int workalloc;
+	/* the drivers' string rows, kept between calls (rowpool) */
+	struct rowpool { char **row; int nrows, cap; } pres1, pres2, ptmp1, ptmp2, pseq1, pseq2;
 };
 
 static void *xcalloc( size_t n, size_t sz )
@@ -101,10 +103,50 @@ static double **alloc_dmtx( int n, int len )
 	return m;
 }
 
+/* n rows of at least len+1 bytes.  The drivers use them as strings only
+ * (written by strcpy/strncpy/the aligners and terminated before they are
+ * read), so rows kept from an earlier call need no clearing. */
+static char **pool_rows( struct rowpool *p, int n, int len )
+{
+	int i;
+	if( len + 1 > p->cap )
+	{
+		for( i=0; i<p->nrows; i++ ) free( p->row[i] );
+		p->nrows = 0;
+		p->cap = len + 1;
+	}
+	if( n > p->nrows )
+	{
+		char **r = realloc( p->row, (size_t)n * sizeof( char * ) );
+		if( !r ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+		p->row = r;
+		for( i=p->nrows; i<n; i++ ) p->row[i] = xcalloc( (size_t)p->cap, 1 );
+		p->nrows = n;
+	}
+	return p->row;
+}
+
+static void pool_free( struct rowpool *p )
+{
+	int i;
+	for( i=0; i<p->nrows; i++ ) free( p->row[i] );
+	free( p->row );
+}
+
+/* row = src, and zeros up to row[nlen] (the calloc'd buffer upstream) */
+static void copy_signal_row( char *row, const char *src, int nlen )
+{
+	size_t l = strlen( src );
+	memcpy( row, src, l + 1 );
+	if( (int)l < nlen ) memset( row + l + 1, 0, (size_t)nlen - l );
+}
+
 void fft_state_free( struct fft_state *f )
 {
 	int i;
 	if( !f ) return;
+	pool_free( &f->pres1 ); pool_free( &f->pres2 ); pool_free( &f->ptmp1 );
+	pool_free( &f->ptmp2 ); pool_free( &f->pseq1 ); pool_free( &f->pseq2 );
 	free_cmtx( f->seqVector1 );
 	free_cmtx( f->seqVector2 );
 	free_cmtx( f->naiseki );
@@ -579,19 +621,33 @@ static void block_align( struct fft_state *f, int penalty, int *cut1, int *cut2,
 	*ncut = count;
 }
 
-/* drop columns that are gaps in every sequence */
+/* drop columns that are gaps in every sequence (column len, the first
+ * string's terminator, is kept and copied as upstream's loop copies it).
+ * Row by row: mark the columns with a residue, stop marking once every
+ * column has one (then nothing moves), else compact each row. */
 static void commongappick( int nseq, char **seq )
 {
 	int i, j, count, len = (int)strlen( seq[0] );
-	for( i=0, count=0; i<=len; i++ )
+	unsigned char *keep = xcalloc( (size_t)len + 1, 1 );
+	keep[len] = 1;
+	for( j=0; j<nseq; j++ )
 	{
-		for( j=0; j<nseq; j++ ) if( seq[j][i] != '-' ) break;
-		if( j != nseq )
-		{
-			for( j=0; j<nseq; j++ ) seq[j][count] = seq[j][i];
-			count++;
-		}
+		const char *r = seq[j];
+		for( i=0; i<len; i++ ) keep[i] |= r[i] != '-';
+		if( ( j & 7 ) == 7 && !memchr( keep, 0, (size_t)len ) ) break;
 	}
+	if( memchr( keep, 0, (size_t)len ) )
+	{
+		int *cols = xcalloc( (size_t)len + 1, sizeof( int ) );
+		for( i=0, count=0; i<=len; i++ ) if( keep[i] ) cols[count++] = i;
+		for( j=0; j<nseq; j++ )
+		{
+			char *r = seq[j];
+			for( i=0; i<count; i++ ) r[i] = r[cols[i]];
+		}
+		free( cols );
+	}
+	free( keep );
 }
 
 /* ---- driver ------------------------------------------------------------- */
@@ -662,24 +718,12 @@ double dp_falign( dp_workspace *ws, const scoring *sc, const dp_fft_args *fa,
 	while( nlentmp >= nlen ) nlen <<= 1;
 	nlen2 = nlen/2;
 
-	result1 = xcalloc( clus1, sizeof( char * ) );
-	result2 = xcalloc( clus2, sizeof( char * ) );
-	tmpres1 = xcalloc( clus1, sizeof( char * ) );
-	tmpres2 = xcalloc( clus2, sizeof( char * ) );
-	tmpseq1 = xcalloc( clus1, sizeof( char * ) );
-	tmpseq2 = xcalloc( clus2, sizeof( char * ) );
-	for( j=0; j<clus1; j++ )
-	{
-		result1[j] = xcalloc( alloclen+1, 1 );
-		tmpres1[j] = xcalloc( alloclen+1, 1 );
-		tmpseq1[j] = xcalloc( nlen+1, 1 );
-	}
-	for( j=0; j<clus2; j++ )
-	{
-		result2[j] = xcalloc( alloclen+1, 1 );
-		tmpres2[j] = xcalloc( alloclen+1, 1 );
-		tmpseq2[j] = xcalloc( nlen+1, 1 );
-	}
+	result1 = pool_rows( &f->pres1, clus1, alloclen );
+	result2 = pool_rows( &f->pres2, clus2, alloclen );
+	tmpres1 = pool_rows( &f->ptmp1, clus1, alloclen );
+	tmpres2 = pool_rows( &f->ptmp2, clus2, alloclen );
+	tmpseq1 = pool_rows( &f->pseq1, clus1, nlen );
+	tmpseq2 = pool_rows( &f->pseq2, clus2, nlen );
 	sgap1 = xcalloc( clus1+1, 1 );
 	egap1 = xcalloc( clus1+1, 1 );
 	sgap2 = xcalloc( clus2+1, 1 );
@@ -689,8 +733,8 @@ double dp_falign( dp_workspace *ws, const scoring *sc, const dp_fft_args *fa,
 
 	if( !fa->kobetsubunkatsu ) grow_signal( f, nlen );
 
-	for( j=0; j<clus1; j++ ) strcpy( tmpseq1[j], seq1[j] );
-	for( j=0; j<clus2; j++ ) strcpy( tmpseq2[j], seq2[j] );
+	for( j=0; j<clus1; j++ ) copy_signal_row( tmpseq1[j], seq1[j], nlen );
+	for( j=0; j<clus2; j++ ) copy_signal_row( tmpseq2[j], seq2[j], nlen );
 
 	if( !fa->kobetsubunkatsu )
 	{
@@ -899,9 +943,6 @@ double dp_falign( dp_workspace *ws, const scoring *sc, const dp_fft_args *fa,
 	for( j=0; j<clus1; j++ ) strcpy( seq1[j], result1[j] );
 	for( j=0; j<clus2; j++ ) strcpy( seq2[j], result2[j] );
 
-	for( j=0; j<clus1; j++ ) { free( result1[j] ); free( tmpres1[j] ); free( tmpseq1[j] ); }
-	for( j=0; j<clus2; j++ ) { free( result2[j] ); free( tmpres2[j] ); free( tmpseq2[j] ); }
-	free( result1 ); free( result2 ); free( tmpres1 ); free( tmpres2 ); free( tmpseq1 ); free( tmpseq2 );
 	free( sgap1 ); free( egap1 ); free( sgap2 ); free( egap2 );
 	free( tmpptr1 ); free( tmpptr2 );
 	return totalscore;
@@ -927,24 +968,12 @@ double dp_falign_long( dp_workspace *ws, const scoring *sc, const dp_fft_args *f
 	while( nlentmp >= nlen ) nlen <<= 1;
 	nlen2 = nlen/2;
 
-	result1 = xcalloc( clus1, sizeof( char * ) );
-	result2 = xcalloc( clus2, sizeof( char * ) );
-	tmpres1 = xcalloc( clus1, sizeof( char * ) );
-	tmpres2 = xcalloc( clus2, sizeof( char * ) );
-	tmpseq1 = xcalloc( clus1, sizeof( char * ) );
-	tmpseq2 = xcalloc( clus2, sizeof( char * ) );
-	for( j=0; j<clus1; j++ )
-	{
-		result1[j] = xcalloc( alloclen+1, 1 );
-		tmpres1[j] = xcalloc( alloclen+1, 1 );
-		tmpseq1[j] = xcalloc( nlen+1, 1 );
-	}
-	for( j=0; j<clus2; j++ )
-	{
-		result2[j] = xcalloc( alloclen+1, 1 );
-		tmpres2[j] = xcalloc( alloclen+1, 1 );
-		tmpseq2[j] = xcalloc( nlen+1, 1 );
-	}
+	result1 = pool_rows( &f->pres1, clus1, alloclen );
+	result2 = pool_rows( &f->pres2, clus2, alloclen );
+	tmpres1 = pool_rows( &f->ptmp1, clus1, alloclen );
+	tmpres2 = pool_rows( &f->ptmp2, clus2, alloclen );
+	tmpseq1 = pool_rows( &f->pseq1, clus1, nlen );
+	tmpseq2 = pool_rows( &f->pseq2, clus2, nlen );
 	sgap1 = xcalloc( clus1+1, 1 );
 	egap1 = xcalloc( clus1+1, 1 );
 	sgap2 = xcalloc( clus2+1, 1 );
@@ -954,8 +983,8 @@ double dp_falign_long( dp_workspace *ws, const scoring *sc, const dp_fft_args *f
 
 	if( !fa->kobetsubunkatsu ) grow_signal( f, nlen );
 
-	for( j=0; j<clus1; j++ ) strcpy( tmpseq1[j], seq1[j] );
-	for( j=0; j<clus2; j++ ) strcpy( tmpseq2[j], seq2[j] );
+	for( j=0; j<clus1; j++ ) copy_signal_row( tmpseq1[j], seq1[j], nlen );
+	for( j=0; j<clus2; j++ ) copy_signal_row( tmpseq2[j], seq2[j], nlen );
 
 	if( !fa->kobetsubunkatsu )
 	{
@@ -1176,9 +1205,6 @@ double dp_falign_long( dp_workspace *ws, const scoring *sc, const dp_fft_args *f
 	for( j=0; j<clus1; j++ ) strcpy( seq1[j], result1[j] );
 	for( j=0; j<clus2; j++ ) strcpy( seq2[j], result2[j] );
 
-	for( j=0; j<clus1; j++ ) { free( result1[j] ); free( tmpres1[j] ); free( tmpseq1[j] ); }
-	for( j=0; j<clus2; j++ ) { free( result2[j] ); free( tmpres2[j] ); free( tmpseq2[j] ); }
-	free( result1 ); free( result2 ); free( tmpres1 ); free( tmpres2 ); free( tmpseq1 ); free( tmpseq2 );
 	free( sgap1 ); free( egap1 ); free( sgap2 ); free( egap2 );
 	free( tmpptr1 ); free( tmpptr2 );
 	return totalscore;
