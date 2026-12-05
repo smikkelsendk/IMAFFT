@@ -160,6 +160,10 @@ where MAFFT's behaviour is a bug or an arbitrary limit:
   alignment, as for the other strategies; MAFFT refuses or ignores it. On
   BAliBASE 3 this lifts PartTree to about FFT-NS-i's accuracy (SP 0.828 ->
   0.853) at a quarter of FFT-NS-i's time.
+- **`--auto`** keeps the full guide tree up to 50,000 sequences (MAFFT
+  switches to the memory-saving tree of `--large` at 20,000): HomFam
+  families of 20,000+ sequences SP 0.667 -> 0.703; the distance matrix
+  needs about 2 n^2 bytes (5 GB at 50,000 sequences).
 - **`--parttree`** groups up to 200 sequences (`--partsize`; MAFFT: 50):
   HomFam SP 0.723 -> 0.741 at about 1.2x PartTree's time.
 - **`--maxiterate N`** runs up to N iterations; MAFFT silently stops at 16.

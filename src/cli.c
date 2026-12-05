@@ -554,18 +554,28 @@ static void countlen( const char *input, size_t len, int *nseq, int *nlen )
 /* The part of mafft.tmpl between option parsing and the first stage that
  * depends on the input: --auto, then the limits on cycle/iterate, then the
  * settings implied by the pair strategy (in the script's order). */
+/* --auto: from this many sequences the memory-saving guide tree (--large).
+ * Upstream: 20000.  cmafft's float distance matrix needs 2 n^2 bytes (5 GB
+ * at 50000), and on HomFam's families of 20000+ sequences the full tree
+ * is better (SP 0.703 against 0.667, 5 of 7 families). */
+#ifdef CMAFFT_UPSTREAM_QUIRKS
+#define AUTO_LARGE 20000
+#else
+#define AUTO_LARGE 50000
+#endif
+
 static void settle_options( options *o, const char *input, size_t len, int nseq )
 {
 	if( o->auto_ )
 	{
 		int n, nlen;
 		countlen( input, len, &n, &nlen );
-		/* treeext="none" below 20000 sequences (cancels --large) */
-		if( n < 20000 ) o->memsavetree = 0;
+		/* treeext="none" below AUTO_LARGE sequences (cancels --large) */
+		if( n < AUTO_LARGE ) o->memsavetree = 0;
 		if( nlen < 3000 && n < 100 ) { o->distance = "local"; o->iterate = 1000; o->cycle = 1; }
 		else if( nlen < 1000 && n < 200 ) { o->distance = "local"; o->iterate = 2; o->cycle = 1; }
 		else if( nlen < 10000 && n < 500 ) { o->distance = "ktuples"; o->iterate = 2; o->cycle = 2; }
-		else if( n < 20000 ) { o->distance = "ktuples"; o->iterate = 0; o->cycle = 2; }
+		else if( n < AUTO_LARGE ) { o->distance = "ktuples"; o->iterate = 0; o->cycle = 2; }
 		else if( n < 200000 )
 		{
 			o->distance = "ktuples";

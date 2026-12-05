@@ -1010,8 +1010,10 @@ its kernel spends half its time on the residue lookups.
   0.703 against 0.667 (5 better, 2 worse of 7).  With float matrices the
   full matrix needs 2n^2 bytes (50000: 5 GB, 88000: 15.6 GB peak).
 
-Open: the `--auto` threshold for the memory-saving tree;
-`alignable_region` (6-10% of refinement); the SP kernel's residue
+  Adopted (user decision, 2026-12-05): `--auto` uses the memory-saving
+  tree from 50000 sequences (AUTO_LARGE in cli.c; compat build 20000).
+
+Open: `alignable_region` (6-10% of refinement); the SP kernel's residue
 lookups.
 
 ### Lessons for M2+
