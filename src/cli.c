@@ -279,7 +279,14 @@ static void parse_options( options *o, int argc, char **argv )
 	o->cycle = 2;
 	o->iterate = 0;
 	o->groupsize = -1;
+#ifdef CMAFFT_UPSTREAM_QUIRKS
 	o->partsize = 50;
+#else
+	/* PartTree groups of up to 200 sequences (upstream 50): HomFam SP
+	 * 0.723 -> 0.741 (54 better, 37 worse), BAliBASE 0.828 -> 0.829
+	 * (47 / 26), at about 1.2x PartTree's time */
+	o->partsize = 200;
+#endif
 	o->fft = 1;
 	o->tuplesize = 6;
 	o->gop = "1.53";

@@ -987,8 +987,32 @@ clustering and the merges take a larger share there).  The second pass
 (alignment-based all-pairs distances) is now ~2/3 of one-thread time;
 its kernel spends half its time on the residue lookups.
 
-Open: `alignable_region` (6-10% of refinement); the serial guide tree
-clustering (setnearest); the SP kernel's residue lookups.
+- Guide tree clustering with threads (tree.c): active clusters in an
+  array, the initial scan, the per-merge update and the rescans split
+  between workers at a spinning barrier; the merged cluster's nearest
+  neighbour a strict minimum in list order.  Degenerate steps (no
+  distance below 999.9, a merged-away neighbour) hand over to upstream's
+  list loop, kept in step.  `self_tree`: 240 random matrices identical
+  to the old code.  The k-mer normalisation runs by rows.  aat FFT-NS-2
+  (identical output): 8 threads 55 -> 37 s, 1 thread 199 -> 159 s.
+- PartTree group size (`--partsize`) 200 instead of 50:
+
+  | | SP | TC | better / worse | time |
+  |---|---|---|---|---|
+  | HomFam (94), 50 -> 200 | 0.7227 -> 0.7410 | 0.4852 -> 0.5215 | 54 / 37 | 775 -> 951 s |
+  | HomFam, 50 -> 1000 | 0.7227 -> 0.7436 | 0.4852 -> 0.5093 | 58 / 33 | 775 -> 1351 s |
+  | BAliBASE, 50 -> 200 | 0.8279 -> 0.8290 | 0.5021 -> 0.5062 | 47 / 26 | |
+
+  FFT-NS-2 on the same 94 families: SP 0.7995; PartTree's partition
+  itself costs the rest.
+- `--auto` from 20000 sequences uses the memory-saving tree (`--large`);
+  on HomFam families of 20000+ sequences FFT-NS-2's full matrix gives SP
+  0.703 against 0.667 (5 better, 2 worse of 7).  With float matrices the
+  full matrix needs 2n^2 bytes (50000: 5 GB, 88000: 15.6 GB peak).
+
+Open: the `--auto` threshold for the memory-saving tree;
+`alignable_region` (6-10% of refinement); the SP kernel's residue
+lookups.
 
 ### Lessons for M2+
 
