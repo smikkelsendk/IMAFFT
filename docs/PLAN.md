@@ -1013,8 +1013,18 @@ its kernel spends half its time on the residue lookups.
   Adopted (user decision, 2026-12-05): `--auto` uses the memory-saving
   tree from 50000 sequences (AUTO_LARGE in cli.c; compat build 20000).
 
-Open: `alignable_region` (6-10% of refinement); the SP kernel's residue
-lookups.
+- alignable_region: the total weight (clus1 x clus2 products) once per
+  merge instead of once per FFT candidate; column profiles four columns
+  at a time (independent addition chains, same order per sum).  tms
+  FFT-NS-i 185 -> 168 s, identical.
+- All-pairs alignment distances from compact rows (sp_compact: mask,
+  residues only, residues before each word): a fifth of the memory
+  traffic of the gapped rows; with 8 threads the step was limited by
+  memory (0.8 against 0.37 us a pair with 8 concurrent copies).  aat
+  FFT-NS-2, identical output: 8 threads 37 -> 26.6 s (the distance step
+  22 -> 12.9 s), 1 thread 159 -> 130 s.  Release 7.526-2: 87 s and 453 s.
+
+Open: PartTree's partition (FFT-NS-2 SP 0.80 against 0.74 on HomFam).
 
 ### Lessons for M2+
 

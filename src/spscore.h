@@ -27,6 +27,14 @@ uint64_t *sp_masks_aligned( int n, char **seq, int *nw );
 long long sp_pair_masked( const int (*dis)[128], const char *a, const char *b, const uint64_t *ma, const uint64_t *mb, int nw, long long penal );
 double sp_pairscore_masked( const scoring *sc, const char *seq1, const char *seq2, const uint64_t *m1, const uint64_t *m2, int nw, int penal );
 
+/* Compact rows of an alignment for the all-pairs scores (residue masks,
+ * residues only, residues before each word): sp_pairscore( seq[i], seq[j] )
+ * with a fifth of the memory traffic.  NULL if the rows' lengths differ. */
+typedef struct sp_compact sp_compact;
+sp_compact *sp_compact_new( int n, char **seq );
+void sp_compact_free( sp_compact *c );
+double sp_pairscore_compact( const scoring *sc, const sp_compact *c, int i, int j, int penal );
+
 /* Weighted score between two groups of aligned sequences, the first len
  * columns (MAFFT's intergroup_score, with its quirks: a gap run adds the
  * gap-row matrix entries of every gap column, and a run that reaches the

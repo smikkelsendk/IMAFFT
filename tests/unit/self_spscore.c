@@ -1,7 +1,8 @@
-/* self_spscore: the masked sum-of-pairs kernel (spscore.c) against the
- * column loops it replaces, on random gapped strings: sp_pairscore,
- * sp_pairscore_masked and intergroup_score's per-pair loop (copied here
- * from spscore.c, as upstream's mltaln9.c) must give the same integers.
+/* self_spscore: the sum-of-pairs kernels of spscore.c (masked, compact)
+ * against the column loops they replace, on random gapped strings:
+ * sp_pairscore, sp_pairscore_masked, sp_pairscore_compact and
+ * intergroup_score's per-pair loop (copied here from spscore.c, as
+ * upstream's mltaln9.c) must give the same integers.
  * Exit status 0 when every case matches. */
 #include <stdint.h>
 #include <stdio.h>
@@ -102,6 +103,18 @@ int main( void )
 			if( want != got )
 			{
 				if( bad++ < 5 ) printf( "pairscore %c len %d: %lld != %lld\n%s\n%s\n", types[t], len, want, got, a, b );
+			}
+			if( iter % 4 == 0 )
+			{
+				char *rows[2] = { a, b };
+				sp_compact *c = sp_compact_new( 2, rows );
+				got = (long long)sp_pairscore_compact( &sc, c, 0, 1, pen );
+				sp_compact_free( c );
+				cases++;
+				if( want != got )
+				{
+					if( bad++ < 5 ) printf( "compact %c len %d: %lld != %lld\n%s\n%s\n", types[t], len, want, got, a, b );
+				}
 			}
 			want = intergroup_pair( (const int (*)[128])sc.amino_dis_cw_int, a, b, len, sc.penalty );
 			got = sp_pair_masked( (const int (*)[128])sc.amino_dis_cw_int, a, b, ma, mb, nw, sc.penalty );

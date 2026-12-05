@@ -164,6 +164,123 @@ long long sp_pair_masked( const int (*dis)[128], const char *a, const char *b, c
 	return pair_masked_generic( dis, a, b, ma, mb, nw, penal );
 }
 
+/* ---- compact rows ---------------------------------------------------------
+ *
+ * For all pairs of a large alignment: per row its residue mask, its
+ * residues only, and the number of residues before each 64-column word.
+ * A residue pair at column k is then res[pre[w] + popcount( bits below k )]
+ * on each side: about a fifth of the memory the gapped rows take (HomFam
+ * aat: 1 KB against 5 KB a row), which is what limits the threads. */
+struct sp_compact {
+	int n, nw;
+	uint64_t *mask;
+	uint32_t *pre;
+	unsigned char *res;
+	size_t *resoff;
+};
+
+sp_compact *sp_compact_new( int n, char **seq )
+{
+	int i, w, k, len = n ? (int)strlen( seq[0] ) : 0;
+	sp_compact *c;
+	size_t total = 0;
+	for( i=1; i<n; i++ )
+		if( (int)strlen( seq[i] ) != len ) return NULL;
+	c = calloc( 1, sizeof *c );
+	if( !c ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+	c->n = n;
+	c->nw = sp_mask_words( len );
+	c->mask = sp_masks_new( n, seq, len );
+	c->pre = malloc( (size_t)( n ? n : 1 ) * ( c->nw ? c->nw : 1 ) * sizeof( uint32_t ) );
+	c->resoff = malloc( ( (size_t)n + 1 ) * sizeof( size_t ) );
+	if( !c->pre || !c->resoff ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+	for( i=0; i<n; i++ )
+	{
+		c->resoff[i] = total;
+		for( w=0; w<c->nw; w++ ) total += (size_t)__builtin_popcountll( c->mask[(size_t)i*c->nw+w] );
+	}
+	c->resoff[n] = total;
+	c->res = malloc( total ? total : 1 );
+	if( !c->res ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+	for( i=0; i<n; i++ )
+	{
+		unsigned char *r = c->res + c->resoff[i];
+		uint32_t cnt = 0;
+		for( w=0; w<c->nw; w++ )
+		{
+			c->pre[(size_t)i*c->nw+w] = cnt;
+			for( k=w*64; k<w*64+64 && k<len; k++ )
+				if( seq[i][k] != '-' ) r[cnt++] = (unsigned char)seq[i][k];
+		}
+	}
+	return c;
+}
+
+void sp_compact_free( sp_compact *c )
+{
+	if( !c ) return;
+	free( c->mask );
+	free( c->pre );
+	free( c->res );
+	free( c->resoff );
+	free( c );
+}
+
+static inline __attribute__((always_inline)) long long pair_compact_body( const int (*dis)[128], const sp_compact *c, int i, int j, long long penal )
+{
+	const uint64_t *ma = c->mask + (size_t)i * c->nw, *mb = c->mask + (size_t)j * c->nw;
+	const uint32_t *prea = c->pre + (size_t)i * c->nw, *preb = c->pre + (size_t)j * c->nw;
+	const unsigned char *resa = c->res + c->resoff[i], *resb = c->res + c->resoff[j];
+	long long v = 0, opens = 0;
+	uint64_t ta = 1, tb = 1;
+	int w, nw = c->nw;
+	for( w=0; w<nw; w++ )
+	{
+		uint64_t ra = ma[w], rb = mb[w], d = ~( ra | rb ), both = ra & rb, pa, pb, s;
+		s = ( ( ra << 1 ) | ta ) & d;
+		pa = ra | ( d & ~( d + s ) );
+		s = ( ( rb << 1 ) | tb ) & d;
+		pb = rb | ( d & ~( d + s ) );
+		opens += __builtin_popcountll( rb & ~ra & ( ( pa << 1 ) | ta ) )
+		       + __builtin_popcountll( ra & ~rb & ( ( pb << 1 ) | tb ) );
+		ta = pa >> 63;
+		tb = pb >> 63;
+		if( both )
+		{
+			const unsigned char *as = resa + prea[w], *bs = resb + preb[w];
+			while( both )
+			{
+				uint64_t below = ( both & -both ) - 1;
+				both &= both - 1;
+				v += dis[as[__builtin_popcountll( ra & below )]][bs[__builtin_popcountll( rb & below )]];
+			}
+		}
+	}
+	return v + opens * penal;
+}
+
+static long long pair_compact_generic( const int (*dis)[128], const sp_compact *c, int i, int j, long long penal )
+{
+	return pair_compact_body( dis, c, i, j, penal );
+}
+
+#ifdef HAVE_POPCNT_VARIANT
+__attribute__((target("popcnt")))
+static long long pair_compact_popcnt( const int (*dis)[128], const sp_compact *c, int i, int j, long long penal )
+{
+	return pair_compact_body( dis, c, i, j, penal );
+}
+#endif
+
+double sp_pairscore_compact( const scoring *sc, const sp_compact *c, int i, int j, int penal )
+{
+	const int (*dis)[128] = (const int (*)[128])sc->amino_dis;
+#ifdef HAVE_POPCNT_VARIANT
+	if( __builtin_cpu_supports( "popcnt" ) ) return (double)pair_compact_popcnt( dis, c, i, j, penal );
+#endif
+	return (double)pair_compact_generic( dis, c, i, j, penal );
+}
+
 double sp_pairscore_masked( const scoring *sc, const char *seq1, const char *seq2, const uint64_t *m1, const uint64_t *m2, int nw, int penal )
 {
 	return (double)sp_pair_masked( (const int (*)[128])sc->amino_dis, seq1, seq2, m1, m2, nw, penal );

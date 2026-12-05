@@ -96,8 +96,7 @@ typedef struct {
 	char **aln;
 	const double *selfscore;
 	hdist **mtx;
-	const uint64_t *masks;   /* residue masks of aln, or NULL */
-	int nw;
+	const sp_compact *rows;   /* compact rows of aln, or NULL */
 } dndpre_ctx;
 
 static void dndpre_row( void *vctx, int tid, int i )
@@ -115,8 +114,8 @@ static void dndpre_row( void *vctx, int tid, int i )
 		else
 		{
 			int pen = c->naive ? 0 : c->sc->penalty;
-			double ps = c->masks
-				? sp_pairscore_masked( c->sc, c->aln[i], c->aln[j], c->masks + (size_t)i * c->nw, c->masks + (size_t)j * c->nw, c->nw, pen )
+			double ps = c->rows
+				? sp_pairscore_compact( c->sc, c->rows, i, j, pen )
 				: sp_pairscore( c->sc, c->aln[i], c->aln[j], pen );
 			mtxv = c->maxdist * ( 1.0 - ps / bunbo );
 		}
@@ -151,9 +150,9 @@ hdist **refine_distance_matrix_ex( const scoring *sc, int nseq, char **aln, int 
 	c.aln = aln;
 	c.selfscore = selfscore;
 	c.mtx = mtx;
-	c.masks = sp_masks_aligned( nseq, aln, &c.nw );
+	c.rows = sp_compact_new( nseq, aln );
 	par_for( par_nthreads( nthreads ), nseq-1, dndpre_row, &c );
-	free( (void *)c.masks );
+	sp_compact_free( (sp_compact *)c.rows );
 	free( selfscore );
 	return mtx;
 }
