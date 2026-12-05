@@ -19,6 +19,8 @@ typedef struct {
  *   d(new, x) = min(d0, d1) * (1 - sueff) + (d0 + d1) * sueff / 2
  * (sueff 0 = single linkage, 1 = average of the two).  steps has n-1 entries. */
 int guide_tree_cluster( int n, hdist **dist, double sueff, int efffree, int treestr, guide_step *steps );
+/* The same with nthreads threads (same tree for every thread count). */
+int guide_tree_cluster_mt( int n, hdist **dist, double sueff, int efffree, int treestr, guide_step *steps, int nthreads );
 /* Returns -1 where upstream reads out of range (no distance below its 999.9
  * sentinel at the first merge) or, with efffree (rows freed as clusters are
  * merged, as tbfast, addsingle, splittbfast and some disttbfast calls do),

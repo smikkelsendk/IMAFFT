@@ -118,6 +118,10 @@ $(BUILD)/unit/self_spscore: tests/unit/self_spscore.c $(BUILD)/obj/spscore.o $(B
 	@mkdir -p $(dir $@)
 	@$(CC) $(MYCFLAGS) -Isrc -o $@ $^ $(LDLIBS)
 
+$(BUILD)/unit/self_tree: tests/unit/self_tree.c $(BUILD)/obj/tree.o $(BUILD)/obj/halfmtx.o $(BUILD)/obj/parallel.o
+	@mkdir -p $(dir $@)
+	@$(CC) $(MYCFLAGS) -Wno-unused-function -Isrc -o $@ $^ $(LDLIBS)
+
 unit: $(UNIT)
 	@for t in $(UNIT); do $$t 2>/dev/null | tail -1; [ $${PIPESTATUS[0]} = 0 ] || exit 1; done
 

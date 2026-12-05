@@ -13,6 +13,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <sched.h>
+
+#include "parallel.h"
 
 #define GETA3 0.001
 
@@ -23,6 +26,7 @@ static void *xcalloc( size_t n, size_t sz )
 	return p;
 }
 
+/* the linked list of active clusters (upstream's form) */
 typedef struct bchain {
 	struct bchain *next, *prev;
 	int pos;
@@ -30,7 +34,7 @@ typedef struct bchain {
 
 /* nearest active cluster to pos.  freed (or NULL) marks the rows upstream has
    freed (efffree): reading one is a NULL dereference there, reported as -1. */
-static int setnearest( bchain *acpt, hdist **eff, const char *freed, double *mindisfrompt, int *nearestpt, int pos )
+static int setnearest_list( bchain *acpt, hdist **eff, const char *freed, double *mindisfrompt, int *nearestpt, int pos )
 {
 	int j, nearest = -1;
 	double tmp, mindisfrom = 999.9;
@@ -61,33 +65,22 @@ static int setnearest( bchain *acpt, hdist **eff, const char *freed, double *min
 	return 0;
 }
 
-int guide_tree_cluster( int nseq, hdist **eff, double sueff, int efffree, int treestr, guide_step *steps )
+
+/* Upstream's merge loop on the linked list, from step kstart with the
+ * previous step's im.  cluster_main hands over to it when a step leaves
+ * the well-defined path (no distance below 999.9, or a nearest neighbour
+ * that was merged away): upstream then works on stale clusters and relinks
+ * removed list nodes, which only the list itself reproduces. */
+static int list_steps( int nseq, hdist **eff, double sueff, int treestr, guide_step *steps, bchain *ac,
+                       char *freed, char *gone, double *mindisfrom, int *nearest, int *hist, double *tmptmplen,
+                       int kstart, int im )
 {
-	int rc = 0, i, k, im = -1, jm = -1, prevnode;
+	int rc = 0, i, k, jm = -1, prevnode;
 	int miniim, maxiim, minijm, maxijm;
 	double sueff1 = 1 - sueff, sueff05 = sueff * 0.5;
-	double *tmptmplen = xcalloc( nseq, sizeof( double ) );
-	double *mindisfrom = xcalloc( nseq, sizeof( double ) );
-	int *hist = xcalloc( nseq, sizeof( int ) );
-	int *nearest = xcalloc( nseq, sizeof( int ) );
-	bchain *ac = xcalloc( nseq, sizeof( bchain ) );
-	char *freed = efffree ? xcalloc( nseq, 1 ) : NULL;
-	char *gone = xcalloc( nseq, 1 );   /* merged away (tree[jm] = NULL upstream) */
 	bchain *a;
 
-	for( i=0; i<nseq; i++ )
-	{
-		ac[i].next = ac+i+1;
-		ac[i].prev = ac+i-1;
-		ac[i].pos = i;
-	}
-	ac[nseq-1].next = NULL;
-
-	for( i=0; i<nseq; i++ ) setnearest( ac, eff, NULL, mindisfrom+i, nearest+i, i );
-	for( i=0; i<nseq; i++ ) hist[i] = -1;
-
-	fprintf( stderr, "\n" );
-	for( k=0; k<nseq-1; k++ )
+	for( k=kstart; k<nseq-1; k++ )
 	{
 		double minscore = 999.9, eff0, eff1, tmp;
 		guide_step *st = steps + k;
@@ -105,9 +98,6 @@ int guide_tree_cluster( int nseq, hdist **eff, double sueff, int efffree, int tr
 				found = 1;
 			}
 		}
-		/* No distance below upstream's 999.9 sentinel: at the first merge im is
-		   still -1 and upstream reads nearest[-1]; later im is the previous
-		   merge's (stale) cluster.  Out-of-range reads are crashes upstream. */
 		if( !found && im == -1 ) { rc = -1; break; }
 		jm = nearest[im];
 		if( jm == -1 ) { rc = -1; break; }
@@ -117,7 +107,6 @@ int guide_tree_cluster( int nseq, hdist **eff, double sueff, int efffree, int tr
 		}
 		if( treestr && ( gone[im] || gone[jm] ) ) { rc = -1; break; }
 
-		/* side 0 */
 		prevnode = hist[im];
 		st->child[0] = prevnode;
 		if( prevnode == -1 )
@@ -127,7 +116,6 @@ int guide_tree_cluster( int nseq, hdist **eff, double sueff, int efffree, int tr
 			const guide_step *p = steps + prevnode;
 			st->member[0] = p->member[0] > p->member[1] ? p->member[1] : p->member[0];
 		}
-		/* side 1 */
 		prevnode = hist[jm];
 		st->child[1] = prevnode;
 		if( prevnode == -1 )
@@ -165,7 +153,7 @@ int guide_tree_cluster( int nseq, hdist **eff, double sueff, int efffree, int tr
 				miniim = im; maxiim = i;
 				minijm = jm; maxijm = i;
 			}
-			if( freed && ( freed[miniim] || freed[minijm] ) ) { rc = -1; goto out; }
+			if( freed && ( freed[miniim] || freed[minijm] ) ) return -1;
 			eff0 = eff[miniim][maxiim-miniim];
 			eff1 = eff[minijm][maxijm-minijm];
 			tmp = eff[miniim][maxiim-miniim] = ( eff0 < eff1 ? eff0 : eff1 ) * sueff1 + ( eff0 + eff1 ) * sueff05;
@@ -182,11 +170,10 @@ int guide_tree_cluster( int nseq, hdist **eff, double sueff, int efffree, int tr
 			if( nearest[i] == jm ) nearest[i] = im;
 		}
 
-		/* remove jm from the active list (ac[0].prev points before the array) */
 		if( ac[jm].prev == ac-1 ) { rc = -1; break; }
 		ac[jm].prev->next = ac[jm].next;
 		if( ac[jm].next != NULL ) ac[jm].next->prev = ac[jm].prev;
-		if( freed ) freed[jm] = 1;   /* free( eff[jm] ); eff[jm] = NULL; */
+		if( freed ) freed[jm] = 1;
 		gone[jm] = 1;
 
 		for( a=ac; a!=NULL; a=a->next )
@@ -196,25 +183,405 @@ int guide_tree_cluster( int nseq, hdist **eff, double sueff, int efffree, int tr
 			{
 				if( i < im ) { miniim = i; maxiim = im; }
 				else         { miniim = im; maxiim = i; }
-				if( freed && freed[miniim] ) { rc = -1; goto out; }
+				if( freed && freed[miniim] ) return -1;
 				if( eff[miniim][maxiim-miniim] > mindisfrom[i] )
-					if( setnearest( ac, eff, freed, mindisfrom+i, nearest+i, i ) ) { rc = -1; goto out; }
+					if( setnearest_list( ac, eff, freed, mindisfrom+i, nearest+i, i ) ) return -1;
 			}
 		}
+	}
+	return rc;
+}
+
+/* ---- guide_tree_cluster ---------------------------------------------------
+ *
+ * The active clusters are kept as an ascending array (upstream: a linked
+ * list in index order; cluster 0 is never merged away, so it stays first).
+ * With threads, the initial nearest-neighbour scan is split by rows, and
+ * in each merge step the distance update (phase UPDATE) and the rescans of
+ * clusters whose nearest neighbour was merged (phase RESCAN) are split
+ * between workers that wait at a barrier between steps.  Every write of a
+ * phase belongs to one cluster; the one shared result (the new cluster's
+ * nearest neighbour) is a strict minimum taken in list order, combined
+ * chunk by chunk in that order, so the tree equals the serial one. */
+
+static int find_active( const int *act, int na, int pos )
+{
+	int lo = 0, hi = na;
+	while( lo < hi )
+	{
+		int mid = lo + ( hi - lo ) / 2;
+		if( act[mid] < pos ) lo = mid + 1; else hi = mid;
+	}
+	return lo;
+}
+
+/* nearest active cluster to pos (active).  freed (or NULL) marks the rows
+   upstream has freed (efffree): reading one is a NULL dereference there,
+   reported as -1. */
+static int setnearest( const int *act, int na, hdist **eff, const char *freed, double *mindisfrompt, int *nearestpt, int pos )
+{
+	int j, x, p = find_active( act, na, pos ), nearest = -1;
+	double tmp, mindisfrom = 999.9;
+
+	for( x=p+1; x<na; x++ )
+	{
+		j = act[x];
+		if( freed && freed[pos] ) return -1;
+		if( ( tmp = eff[pos][j-pos] ) < mindisfrom )
+		{
+			mindisfrom = tmp;
+			nearest = j;
+		}
+	}
+	for( x=0; x<p; x++ )
+	{
+		j = act[x];
+		if( freed && freed[j] ) return -1;
+		if( ( tmp = eff[j][pos-j] ) < mindisfrom )
+		{
+			mindisfrom = tmp;
+			nearest = j;
+		}
+	}
+	*mindisfrompt = mindisfrom;
+	*nearestpt = nearest;
+	return 0;
+}
+
+/* spinning barrier (phases are short and frequent; pthread_barrier is
+ * missing on macOS) */
+typedef struct { int n, count, gen; } spinbar;
+
+static void bar_wait( spinbar *b )
+{
+	int g = __atomic_load_n( &b->gen, __ATOMIC_ACQUIRE );
+	if( __atomic_add_fetch( &b->count, 1, __ATOMIC_ACQ_REL ) == b->n )
+	{
+		__atomic_store_n( &b->count, 0, __ATOMIC_RELAXED );
+		__atomic_store_n( &b->gen, g + 1, __ATOMIC_RELEASE );
+	}
+	else
+	{
+		int spins = 0;
+		while( __atomic_load_n( &b->gen, __ATOMIC_ACQUIRE ) == g )
+			if( ++spins > 4000 ) { spins = 0; sched_yield(); }
+	}
+}
+
+enum { PH_QUIT, PH_INIT, PH_UPDATE, PH_RESCAN };
+#define PAR_MIN_ACTIVE 2048   /* smaller steps run in the calling thread */
+
+typedef struct {
+	int nseq, nthreads, phase, rc;
+	hdist **eff;
+	const char *freed;
+	double sueff, *mindisfrom;
+	int *nearest, *act, na, im, jm;
+	int *cand, ncand, nextcand;        /* RESCAN: clusters to look at */
+	double *cmin;                      /* UPDATE: per thread best for im */
+	int *carg, *cerr;
+	spinbar bar;
+	int efffree, treestr;
+	guide_step *steps;
+} tc_ctx;
+
+/* UPDATE on act[lo..hi): the merged cluster im replaces im and jm */
+static void update_range( tc_ctx *c, int lo, int hi, double *best, int *bestarg, int *err )
+{
+	double sueff1 = 1 - c->sueff, sueff05 = c->sueff * 0.5;
+	int x, im = c->im, jm = c->jm;
+	hdist **eff = c->eff;
+	*best = 1e300;
+	*bestarg = -1;
+	*err = 0;
+	for( x=lo; x<hi; x++ )
+	{
+		int i = c->act[x], miniim, maxiim, minijm, maxijm;
+		double eff0, eff1, tmp;
+		if( i == im || i == jm ) continue;
+		if( i < im )
+		{
+			miniim = i; maxiim = im;
+			minijm = i; maxijm = jm;
+		}
+		else if( i < jm )
+		{
+			miniim = im; maxiim = i;
+			minijm = i; maxijm = jm;
+		}
+		else
+		{
+			miniim = im; maxiim = i;
+			minijm = jm; maxijm = i;
+		}
+		if( c->freed && ( c->freed[miniim] || c->freed[minijm] ) ) { *err = 1; return; }
+		eff0 = eff[miniim][maxiim-miniim];
+		eff1 = eff[minijm][maxijm-minijm];
+		tmp = eff[miniim][maxiim-miniim] = ( eff0 < eff1 ? eff0 : eff1 ) * sueff1 + ( eff0 + eff1 ) * sueff05;
+		if( tmp < c->mindisfrom[i] )
+		{
+			c->mindisfrom[i] = tmp;
+			c->nearest[i] = im;
+		}
+		if( tmp < *best )
+		{
+			*best = tmp;
+			*bestarg = i;
+		}
+		if( c->nearest[i] == jm ) c->nearest[i] = im;
+	}
+}
+
+/* RESCAN of one cluster i whose nearest neighbour is im */
+static int rescan_one( tc_ctx *c, int i )
+{
+	int im = c->im, miniim, maxiim;
+	if( i < im ) { miniim = i; maxiim = im; }
+	else         { miniim = im; maxiim = i; }
+	if( c->freed && c->freed[miniim] ) return -1;
+	if( c->eff[miniim][maxiim-miniim] > c->mindisfrom[i] )
+		if( setnearest( c->act, c->na, c->eff, c->freed, c->mindisfrom+i, c->nearest+i, i ) ) return -1;
+	return 0;
+}
+
+/* one thread's share of the current phase */
+static void run_phase( tc_ctx *c, int tid )
+{
+	int n = c->nthreads;
+	if( c->phase == PH_INIT )
+	{
+		int i;
+		for( i=tid; i<c->nseq; i+=n )
+			setnearest( c->act, c->na, c->eff, NULL, c->mindisfrom+i, c->nearest+i, i );
+	}
+	else if( c->phase == PH_UPDATE )
+	{
+		int lo = (int)( (long)c->na * tid / n ), hi = (int)( (long)c->na * ( tid + 1 ) / n );
+		update_range( c, lo, hi, c->cmin+tid, c->carg+tid, c->cerr+tid );
+	}
+	else if( c->phase == PH_RESCAN )
+	{
+		int k;
+		c->cerr[tid] = 0;
+		while( ( k = __atomic_fetch_add( &c->nextcand, 1, __ATOMIC_RELAXED ) ) < c->ncand )
+			if( rescan_one( c, c->cand[k] ) ) c->cerr[tid] = 1;
+	}
+}
+
+/* the calling thread runs a phase with the others (nthreads > 1) */
+static void parallel_phase( tc_ctx *c, int phase )
+{
+	c->phase = phase;
+	bar_wait( &c->bar );   /* start */
+	run_phase( c, 0 );
+	bar_wait( &c->bar );   /* end */
+}
+
+static int cluster_main( tc_ctx *c )
+{
+	int nseq = c->nseq, rc = 0, i, k, x, im = -1, jm = -1, prevnode, t;
+	double *tmptmplen = xcalloc( nseq, sizeof( double ) );
+	int *hist = xcalloc( nseq, sizeof( int ) );
+	char *gone = xcalloc( nseq, 1 );   /* merged away (tree[jm] = NULL upstream) */
+	char *freedrows = c->efffree ? xcalloc( nseq, 1 ) : NULL;
+	guide_step *steps = c->steps;
+	bchain *ac = xcalloc( nseq, sizeof( bchain ) );   /* the list, kept in step with act */
+
+	for( i=0; i<nseq; i++ )
+	{
+		ac[i].next = ac+i+1;
+		ac[i].prev = ac+i-1;
+		ac[i].pos = i;
+	}
+	ac[nseq-1].next = NULL;
+
+	c->freed = NULL;
+	if( c->nthreads > 1 ) parallel_phase( c, PH_INIT );
+	else for( i=0; i<nseq; i++ ) setnearest( c->act, c->na, c->eff, NULL, c->mindisfrom+i, c->nearest+i, i );
+	c->freed = freedrows;
+	for( i=0; i<nseq; i++ ) hist[i] = -1;
+
+	fprintf( stderr, "\n" );
+	for( k=0; k<nseq-1; k++ )
+	{
+		double minscore = 999.9;
+		guide_step *st = steps + k;
+		int found = 0, imprev = im;
+
+		if( k % 10 == 0 ) fprintf( stderr, "\r% 5d / %d", k, nseq );
+
+		/* every active cluster but the last (upstream's loop condition) */
+		for( x=0; x<c->na-1; x++ )
+		{
+			i = c->act[x];
+			if( c->mindisfrom[i] < minscore )
+			{
+				im = i;
+				minscore = c->mindisfrom[i];
+				found = 1;
+			}
+		}
+		/* No distance below upstream's 999.9 sentinel: at the first merge im is
+		   still -1 and upstream reads nearest[-1]; later im is the previous
+		   merge's (stale) cluster.  Out-of-range reads are crashes upstream. */
+		if( !found && im == -1 ) { rc = -1; break; }
+		jm = c->nearest[im];
+		if( jm == -1 ) { rc = -1; break; }
+		if( !found || gone[jm] )
+		{
+			/* stale clusters from here on: upstream's list does the rest */
+			rc = list_steps( nseq, c->eff, c->sueff, c->treestr, steps, ac, freedrows, gone, c->mindisfrom,
+			                 c->nearest, hist, tmptmplen, k, imprev );
+			goto out;
+		}
+		if( jm < im )
+		{
+			i = jm; jm = im; im = i;
+		}
+		if( c->treestr && ( gone[im] || gone[jm] ) ) { rc = -1; break; }
+
+		/* side 0 */
+		prevnode = hist[im];
+		st->child[0] = prevnode;
+		if( prevnode == -1 )
+			st->member[0] = im;
+		else
+		{
+			const guide_step *p = steps + prevnode;
+			st->member[0] = p->member[0] > p->member[1] ? p->member[1] : p->member[0];
+		}
+		/* side 1 */
+		prevnode = hist[jm];
+		st->child[1] = prevnode;
+		if( prevnode == -1 )
+			st->member[1] = jm;
+		else
+		{
+			const guide_step *p = steps + prevnode;
+			st->member[1] = p->member[0] > p->member[1] ? p->member[1] : p->member[0];
+		}
+
+		minscore *= 0.5;
+		st->len[0] = ( minscore - tmptmplen[im] );
+		st->len[1] = ( minscore - tmptmplen[jm] );
+		st->distfromtip = minscore;
+		tmptmplen[im] = minscore;
+		hist[im] = k;
+
+		/* distances to the merged cluster */
+		c->im = im;
+		c->jm = jm;
+		c->mindisfrom[im] = 999.9;
+		{
+			int nchunk = ( c->nthreads > 1 && c->na >= PAR_MIN_ACTIVE ) ? c->nthreads : 1, err = 0;
+			if( nchunk > 1 ) parallel_phase( c, PH_UPDATE );
+			else update_range( c, 0, c->na, c->cmin, c->carg, c->cerr );
+			for( t=0; t<nchunk; t++ )
+			{
+				if( c->cerr[t] ) err = 1;
+				if( c->cmin[t] < c->mindisfrom[im] )
+				{
+					c->mindisfrom[im] = c->cmin[t];
+					c->nearest[im] = c->carg[t];
+				}
+			}
+			if( err ) { rc = -1; goto out; }
+		}
+
+		/* remove jm from the active list (cluster 0, the head, cannot be jm) */
+		x = find_active( c->act, c->na, jm );
+		if( x == 0 ) { rc = -1; break; }
+		ac[jm].prev->next = ac[jm].next;
+		if( ac[jm].next != NULL ) ac[jm].next->prev = ac[jm].prev;
+		memmove( c->act + x, c->act + x + 1, (size_t)( c->na - x - 1 ) * sizeof( int ) );
+		c->na--;
+		if( freedrows ) freedrows[jm] = 1;   /* free( eff[jm] ); eff[jm] = NULL; */
+		gone[jm] = 1;
+
+		/* clusters whose nearest neighbour was im (or jm) */
+		c->ncand = 0;
+		for( x=0; x<c->na; x++ )
+			if( c->nearest[c->act[x]] == im ) c->cand[c->ncand++] = c->act[x];
+		if( c->nthreads > 1 && (long)c->ncand * c->na >= 4L * PAR_MIN_ACTIVE )
+		{
+			c->nextcand = 0;
+			parallel_phase( c, PH_RESCAN );
+			for( t=0; t<c->nthreads; t++ ) if( c->cerr[t] ) { rc = -1; goto out; }
+		}
+		else
+			for( x=0; x<c->ncand; x++ )
+				if( rescan_one( c, c->cand[x] ) ) { rc = -1; goto out; }
 	}
 
 out:
 	free( tmptmplen );
-	free( mindisfrom );
 	free( hist );
-	free( nearest );
-	free( ac );
-	free( freed );
 	free( gone );
+	free( freedrows );
+	free( ac );
 	return rc;
 }
 
-/* ---- constrained UPGMA (--merge) --------------------------------------- */
+static void cluster_thread( void *vctx, int tid )
+{
+	tc_ctx *c = vctx;
+	if( tid == 0 )
+	{
+		c->rc = cluster_main( c );
+		c->phase = PH_QUIT;
+		bar_wait( &c->bar );
+		return;
+	}
+	for( ;; )
+	{
+		bar_wait( &c->bar );
+		if( c->phase == PH_QUIT ) return;
+		run_phase( c, tid );
+		bar_wait( &c->bar );
+	}
+}
+
+int guide_tree_cluster_mt( int nseq, hdist **eff, double sueff, int efffree, int treestr, guide_step *steps, int nthreads )
+{
+	tc_ctx c;
+	int i;
+
+	memset( &c, 0, sizeof c );
+	c.nseq = nseq;
+	c.nthreads = nthreads > 1 && nseq >= PAR_MIN_ACTIVE ? nthreads : 1;
+	c.eff = eff;
+	c.sueff = sueff;
+	c.efffree = efffree;
+	c.treestr = treestr;
+	c.steps = steps;
+	c.mindisfrom = xcalloc( nseq, sizeof( double ) );
+	c.nearest = xcalloc( nseq, sizeof( int ) );
+	c.act = xcalloc( nseq, sizeof( int ) );
+	c.cand = xcalloc( nseq, sizeof( int ) );
+	c.cmin = xcalloc( c.nthreads, sizeof( double ) );
+	c.carg = xcalloc( c.nthreads, sizeof( int ) );
+	c.cerr = xcalloc( c.nthreads, sizeof( int ) );
+	c.bar.n = c.nthreads;
+	for( i=0; i<nseq; i++ ) c.act[i] = i;
+	c.na = nseq;
+
+	if( c.nthreads > 1 ) par_run( c.nthreads, cluster_thread, &c );
+	else c.rc = cluster_main( &c );
+
+	free( c.mindisfrom );
+	free( c.nearest );
+	free( c.act );
+	free( c.cand );
+	free( c.cmin );
+	free( c.carg );
+	free( c.cerr );
+	return c.rc;
+}
+
+int guide_tree_cluster( int nseq, hdist **eff, double sueff, int efffree, int treestr, guide_step *steps )
+{
+	return guide_tree_cluster_mt( nseq, eff, sueff, efffree, treestr, steps, 1 );
+}
 
 /* increaseintergroupdistanceshalfmtx */
 static void raise_intergroup_distances( hdist **eff, int ngroup, int *const *groups, int nseq )
@@ -331,7 +698,7 @@ int guide_tree_cluster_constrained( int nseq, hdist **eff, double sueff, int ngr
 	}
 	ac[nseq-1].next = NULL;
 
-	for( i=0; i<nseq; i++ ) setnearest( ac, eff, NULL, mindisfrom+i, nearest+i, i );
+	for( i=0; i<nseq; i++ ) setnearest_list( ac, eff, NULL, mindisfrom+i, nearest+i, i );
 	for( i=0; i<nseq; i++ ) hist[i] = -1;
 
 	fprintf( stderr, "\n" );
@@ -516,7 +883,7 @@ int guide_tree_cluster_constrained( int nseq, hdist **eff, double sueff, int ngr
 				if( i < im ) { miniim = i; maxiim = im; }
 				else         { miniim = im; maxiim = i; }
 				if( eff[miniim][maxiim-miniim] > mindisfrom[i] )
-					setnearest( ac, eff, NULL, mindisfrom+i, nearest+i, i );
+					setnearest_list( ac, eff, NULL, mindisfrom+i, nearest+i, i );
 			}
 		}
 	}

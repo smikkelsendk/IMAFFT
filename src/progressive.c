@@ -638,7 +638,7 @@ int progressive_align( const progressive_opts *o, const scoring *sc, int nseq, c
 		else
 		{
 			fprintf( stderr, "Constructing a UPGMA tree (efffree=%d) ... ", !calcpairdists );
-			if( guide_tree_cluster( nseq, mtx, o->sueff, !calcpairdists, o->newick || o->noalign, steps ) ) { fprintf( stderr, GUIDE_TREE_CRASH ); exit( 1 ); }
+			if( guide_tree_cluster_mt( nseq, mtx, o->sueff, !calcpairdists, o->newick || o->noalign, steps, par_nthreads( o->nthreads ) ) ) { fprintf( stderr, GUIDE_TREE_CRASH ); exit( 1 ); }
 			if( !calcpairdists ) { halfmtx_free( mtx, nseq ); mtx = NULL; }
 		}
 		fprintf( stderr, "\ndone.\n\n" );

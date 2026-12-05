@@ -317,9 +317,43 @@ static void scratch_free( kmer_scratch *w )
 	free( w->memo ); free( w->ct ); free( w->table );
 }
 
+typedef struct {
+	const kmer_prep *k;
+	hdist **mtx;
+	int nseq;
+} norm_ctx;
+
+static void norm_row( void *vctx, int tid, int i )
+{
+	norm_ctx *c = vctx;
+	const kmer_prep *k = c->k;
+	hdist **mtx = c->mtx;
+	int j;
+	(void)tid;
+	for( j=i+1; j<c->nseq; j++ )
+	{
+		double longer, shorter, lenfac, bunbo;
+		if( k->nogaplen[i] > k->nogaplen[j] )
+		{
+			longer = (double)k->nogaplen[i];
+			shorter = (double)k->nogaplen[j];
+		}
+		else
+		{
+			longer = (double)k->nogaplen[j];
+			shorter = (double)k->nogaplen[i];
+		}
+		lenfac = 1.0 / ( shorter / longer * k->lenfacd + k->lenfacb / ( longer + k->lenfacc ) + k->lenfaca );
+		bunbo = mtx[i][0] < mtx[j][0] ? mtx[i][0] : mtx[j][0];
+		if( bunbo == 0.0 )
+			mtx[i][j-i] = 2.0;
+		else
+			mtx[i][j-i] = ( 1.0 - mtx[i][j-i] / bunbo ) * lenfac * 2.0;
+	}
+}
+
 hdist **kmer_distance_matrix( const scoring *sc, int nseq, char **seq, int *nunknown, int nthreads )
 {
-	int i, j;
 	hdist **mtx;
 	kmer_prep k;
 	kmer_scratch w;
@@ -355,28 +389,14 @@ hdist **kmer_distance_matrix( const scoring *sc, int nseq, char **seq, int *nunk
 #endif
 	fprintf( stderr, "\ndone.\n\n" );
 
-	for( i=0; i<nseq-1; i++ )
 	{
-		for( j=i+1; j<nseq; j++ )
-		{
-			double longer, shorter, lenfac, bunbo;
-			if( k.nogaplen[i] > k.nogaplen[j] )
-			{
-				longer = (double)k.nogaplen[i];
-				shorter = (double)k.nogaplen[j];
-			}
-			else
-			{
-				longer = (double)k.nogaplen[j];
-				shorter = (double)k.nogaplen[i];
-			}
-			lenfac = 1.0 / ( shorter / longer * k.lenfacd + k.lenfacb / ( longer + k.lenfacc ) + k.lenfaca );
-			bunbo = mtx[i][0] < mtx[j][0] ? mtx[i][0] : mtx[j][0];
-			if( bunbo == 0.0 )
-				mtx[i][j-i] = 2.0;
-			else
-				mtx[i][j-i] = ( 1.0 - mtx[i][j-i] / bunbo ) * lenfac * 2.0;
-		}
+		/* counts -> distances, row by row (rows i < nseq-1; the diagonal,
+		 * the self counts, is read by every row and changed by none) */
+		norm_ctx nc;
+		nc.k = &k;
+		nc.mtx = mtx;
+		nc.nseq = nseq;
+		par_for( par_nthreads( nthreads ), nseq-1, norm_row, &nc );
 	}
 	prep_free( nseq, &k );
 	return mtx;
