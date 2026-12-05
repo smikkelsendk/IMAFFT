@@ -118,6 +118,7 @@ typedef struct {
 	hdist **mtx;
 } kmer_rows;
 
+#ifdef CMAFFT_KMER_PAIRWISE   /* the pairwise loop, for comparison */
 static void kmer_row( void *ctx, int tid, int i )
 {
 	kmer_rows *r = ctx;
@@ -128,6 +129,106 @@ static void kmer_row( void *ctx, int tid, int i )
 	for( j=i; j<r->nseq; j++ )
 		r->mtx[i][j-i] = (double)common_tuples( table, r->pointt[j], r->memo[tid], r->ct[tid] );
 	for( p=r->pointt[i]; *p != END_OF_VEC; p++ ) table[*p] = 0;
+}
+#endif
+
+/* ---- inverted index ------------------------------------------------------
+ *
+ * common_tuples( table of i, tuples of j ) is the size of the multiset
+ * intersection, the sum over tuples t of min( count_i[t], count_j[t] ).
+ * The all-pairs matrix gets the same integers row by row from an index:
+ * for every distinct tuple of i, the sequences j >= i that contain it
+ * (ascending) and their counts.  Work per row is the summed length of
+ * those lists instead of a pass over every other sequence's tuples. */
+typedef struct {
+	int nseq, tsize;
+	int *off;              /* off[t]..off[t+1]-1: postings of tuple t */
+	int *pseq, *pcnt;      /* sequence, count (sequences ascending) */
+	int *uoff;             /* uoff[i]..uoff[i+1]-1: distinct tuples of i */
+	int *utup, *ucnt;
+	int nthreads;
+	int **acc;             /* per thread: acc[j] for the current row */
+	hdist **mtx;
+} kmer_index;
+
+static void index_build( kmer_index *x, int nseq, int tsize, int **pointt )
+{
+	int i, t, *cnt = xcalloc( tsize, sizeof( int ) ), *fill;
+	long total = 0;
+	const int *p;
+
+	x->nseq = nseq;
+	x->tsize = tsize;
+	x->uoff = xcalloc( (size_t)nseq + 1, sizeof( int ) );
+	x->off = xcalloc( (size_t)tsize + 1, sizeof( int ) );
+	/* distinct tuples per sequence, and postings per tuple */
+	for( i=0; i<nseq; i++ )
+	{
+		int nu = 0;
+		for( p=pointt[i]; *p != END_OF_VEC; p++ ) if( cnt[*p]++ == 0 ) { nu++; x->off[*p]++; }
+		for( p=pointt[i]; *p != END_OF_VEC; p++ ) cnt[*p] = 0;
+		x->uoff[i+1] = x->uoff[i] + nu;
+	}
+	total = x->uoff[nseq];
+	for( t=0, i=0; t<=tsize; t++ ) { int c = x->off[t]; x->off[t] = i; i += t < tsize ? c : 0; }
+	x->utup = xcalloc( (size_t)total + 1, sizeof( int ) );
+	x->ucnt = xcalloc( (size_t)total + 1, sizeof( int ) );
+	x->pseq = xcalloc( (size_t)total + 1, sizeof( int ) );
+	x->pcnt = xcalloc( (size_t)total + 1, sizeof( int ) );
+	fill = xcalloc( tsize, sizeof( int ) );
+	for( t=0; t<tsize; t++ ) fill[t] = x->off[t];
+	for( i=0; i<nseq; i++ )
+	{
+		int u = x->uoff[i];
+		for( p=pointt[i]; *p != END_OF_VEC; p++ ) cnt[*p]++;
+		for( p=pointt[i]; *p != END_OF_VEC; p++ )
+			if( cnt[*p] )
+			{
+				x->utup[u] = *p;
+				x->ucnt[u++] = cnt[*p];
+				x->pseq[fill[*p]] = i;
+				x->pcnt[fill[*p]++] = cnt[*p];
+				cnt[*p] = 0;
+			}
+	}
+	free( fill );
+	free( cnt );
+}
+
+static void index_free( kmer_index *x )
+{
+	int t;
+	free( x->off ); free( x->pseq ); free( x->pcnt );
+	free( x->uoff ); free( x->utup ); free( x->ucnt );
+	for( t=0; t<x->nthreads; t++ ) free( x->acc[t] );
+	free( x->acc );
+}
+
+static void index_row( void *ctx, int tid, int i )
+{
+	kmer_index *x = ctx;
+	int *acc = x->acc[tid], u, j;
+	if( i % 100 == 0 ) fprintf( stderr, "\r% 5d / %d", i+1, x->nseq );
+	for( u=x->uoff[i]; u<x->uoff[i+1]; u++ )
+	{
+		int t = x->utup[u], ci = x->ucnt[u], lo = x->off[t], hi = x->off[t+1], k;
+		/* first posting with sequence >= i */
+		while( lo < hi )
+		{
+			int mid = lo + ( hi - lo ) / 2;
+			if( x->pseq[mid] < i ) lo = mid + 1; else hi = mid;
+		}
+		for( k=lo; k<x->off[t+1]; k++ )
+		{
+			int cj = x->pcnt[k];
+			acc[x->pseq[k]] += cj < ci ? cj : ci;
+		}
+	}
+	for( j=i; j<x->nseq; j++ )
+	{
+		x->mtx[i][j-i] = (double)acc[j];
+		acc[j] = 0;
+	}
 }
 
 /* Point tables and ungapped lengths of all sequences (shared set-up of
@@ -226,6 +327,7 @@ hdist **kmer_distance_matrix( const scoring *sc, int nseq, char **seq, int *nunk
 
 	prep_tables( sc, nseq, seq, nunknown, &k );
 	mtx = halfmtx_alloc( nseq );
+#ifdef CMAFFT_KMER_PAIRWISE
 	scratch_alloc( &w, par_nthreads( nthreads ), k.tsize, k.maxl );
 	r.nseq = nseq;
 	r.tsize = k.tsize;
@@ -237,6 +339,20 @@ hdist **kmer_distance_matrix( const scoring *sc, int nseq, char **seq, int *nunk
 	r.table = w.table;
 	par_for( r.nthreads, nseq, kmer_row, &r );
 	scratch_free( &w );
+#else
+	{
+		kmer_index x;
+		int t;
+		(void)r; (void)w;
+		index_build( &x, nseq, k.tsize, k.pointt );
+		x.mtx = mtx;
+		x.nthreads = par_nthreads( nthreads );
+		x.acc = xcalloc( x.nthreads, sizeof( int * ) );
+		for( t=0; t<x.nthreads; t++ ) x.acc[t] = xcalloc( (size_t)nseq, sizeof( int ) );
+		par_for( x.nthreads, nseq, index_row, &x );
+		index_free( &x );
+	}
+#endif
 	fprintf( stderr, "\ndone.\n\n" );
 
 	for( i=0; i<nseq-1; i++ )
