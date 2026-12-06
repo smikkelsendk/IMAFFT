@@ -19,7 +19,10 @@ build/imafft) and scores it against the reference:
   pairs that the output aligns too, TC = fraction of reference columns
   (two or more residues) reproduced exactly.
 Results go to bench/qual/<tag>/<suite>_<mode>.tsv (case, group, nseq, SP,
-TC, seconds; SP/TC empty when the run failed).
+TC, seconds, cpu, rss_mb; SP/TC empty when the run failed).  seconds is
+wall time; cpu is user + system time and rss_mb the peak resident memory
+of the aligner process (from wait4), which parallel jobs do not distort as
+much as wall time.
 
 `compare` prints, per mode and group, the mean SP/TC of both tags, the
 difference, wins/losses, and a two-sided sign-test p-value over the cases
@@ -35,6 +38,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -181,22 +185,32 @@ def score_homfam(path, out_fasta):
 
 # ---- running --------------------------------------------------------------
 
+def run_measured(argv, stdin, stdout, timeout):
+    """Run argv; returns (exit status or None after the timeout, wall
+    seconds, CPU seconds (user + system), peak RSS in MiB)."""
+    t0 = time.time()
+    p = subprocess.Popen(argv, stdin=stdin, stdout=stdout, stderr=subprocess.DEVNULL)
+    killed = []
+    timer = threading.Timer(timeout, lambda: (killed.append(1), p.kill()))
+    timer.start()
+    try:
+        _, status, ru = os.wait4(p.pid, 0)
+    finally:
+        timer.cancel()
+    p.returncode = os.waitstatus_to_exitcode(status)   # reaped: Popen must not wait again
+    return (None if killed else p.returncode), time.time() - t0, ru.ru_utime + ru.ru_stime, ru.ru_maxrss / 1024.0
+
+
 def run_case(args, suite, mode, path, outdir):
     name, group = case_info(suite, path)
     out = os.path.join(outdir, name + ".fa")
-    t0 = time.time()
-    try:
-        with open(path, "rb") as fin, open(out, "wb") as fout:
-            p = subprocess.run([args.binary, "--quiet", "--thread", str(args.thread)] + MODES[mode] + ["-"],
-                               stdin=fin, stdout=fout, stderr=subprocess.DEVNULL, timeout=args.timeout)
-        ok = p.returncode == 0
-    except subprocess.TimeoutExpired:
-        ok = False
-    secs = time.time() - t0
+    with open(path, "rb") as fin, open(out, "wb") as fout:
+        rc, secs, cpu, rss = run_measured([args.binary, "--quiet", "--thread", str(args.thread)] + MODES[mode] + ["-"],
+                                          fin, fout, args.timeout)
     score = None
-    if ok:
+    if rc == 0:
         score = (score_balibase if suite == "balibase" else score_homfam)(path, out)
-    return name, group, nseqs(path), score, secs
+    return name, group, nseqs(path), score, secs, cpu, rss
 
 
 def run(args):
@@ -219,10 +233,10 @@ def run(args):
         res.sort()
         tsv = os.path.join(QUAL, args.tag, f"{args.suite}_{mode}.tsv")
         with open(tsv, "w") as f:
-            f.write("case\tgroup\tnseq\tSP\tTC\tseconds\n")
-            for name, group, n, score, secs in res:
+            f.write("case\tgroup\tnseq\tSP\tTC\tseconds\tcpu\trss_mb\n")
+            for name, group, n, score, secs, cpu, rss in res:
                 sp, tc = ("", "") if score is None else (f"{score[0]:.4f}", f"{score[1]:.4f}")
-                f.write(f"{name}\t{group}\t{n}\t{sp}\t{tc}\t{secs:.2f}\n")
+                f.write(f"{name}\t{group}\t{n}\t{sp}\t{tc}\t{secs:.2f}\t{cpu:.2f}\t{rss:.1f}\n")
         scored = [r[3] for r in res if r[3] is not None]
         failed = len(res) - len(scored)
         sp = sum(s[0] for s in scored) / max(len(scored), 1)
@@ -234,6 +248,8 @@ def run(args):
 # ---- comparing ------------------------------------------------------------
 
 def load(tag, suite, mode):
+    """case -> (group, SP, TC, seconds, cpu, rss_mb); SP/TC None for a
+    failed run, cpu/rss None in files written before they were recorded"""
     path = os.path.join(QUAL, tag, f"{suite}_{mode}.tsv")
     res = {}
     if not os.path.exists(path):
@@ -241,8 +257,10 @@ def load(tag, suite, mode):
     with open(path) as f:
         next(f)
         for line in f:
-            case, group, n, sp, tc, secs = line.rstrip("\n").split("\t")
-            res[case] = (group, float(sp) if sp else None, float(tc) if tc else None, float(secs))
+            v = line.rstrip("\n").split("\t")
+            case, group, n, sp, tc, secs = v[:6]
+            cpu, rss = (float(v[6]), float(v[7])) if len(v) >= 8 else (None, None)
+            res[case] = (group, float(sp) if sp else None, float(tc) if tc else None, float(secs), cpu, rss)
     return res
 
 

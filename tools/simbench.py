@@ -14,7 +14,8 @@ the true alignment follows every residue back to its root column (an
 inserted residue gets a column of its own).  The alignment is scored
 like HomFam in qualbench.py (SP: fraction of true residue pairs
 reproduced, TC: fraction of true columns with two or more residues
-reproduced exactly).  Inputs, truth and outputs go to bench/sim/.
+reproduced exactly).  Inputs, truth and outputs go to bench/sim/<set>/,
+the scores with wall/CPU time and peak memory to bench/sim/<set>/<tag>.tsv.
 """
 import argparse
 import concurrent.futures
@@ -108,15 +109,14 @@ def run_case(args, k):
     outdir = os.path.join(SIM, args.set, args.tag)
     os.makedirs(outdir, exist_ok=True)
     out = os.path.join(outdir, f"case{k}.fa")
-    t0 = time.time()
     with open(out, "wb") as f:
-        p = subprocess.run([args.binary, "--quiet"] + args.args.split() + [inp], stdout=f, stderr=subprocess.DEVNULL)
-    secs = time.time() - t0
-    if p.returncode:
-        return k, None, secs
+        rc, secs, cpu, rss = qualbench.run_measured([args.binary, "--quiet"] + args.args.split() + [inp],
+                                                    subprocess.DEVNULL, f, args.timeout)
+    if rc != 0:
+        return k, None, secs, cpu, rss
     tn, ts = qualbench.read_fasta(truth)
     on, os_ = qualbench.read_fasta(out)
-    return k, qualbench.score_pairs(tn, ts, dict(zip(on, os_))), secs
+    return k, qualbench.score_pairs(tn, ts, dict(zip(on, os_))), secs, cpu, rss
 
 
 def main():
@@ -134,14 +134,29 @@ def main():
     r.add_argument("--seed", type=int, default=1)
     r.add_argument("--frag", default="", help="MIN,MAX: sequences 2.. cut to a random window of that many residues")
     r.add_argument("--args", default="")
+    r.add_argument("--timeout", type=int, default=7200)
     r.add_argument("-j", type=int, default=os.cpu_count())
     a = ap.parse_args()
-    a.set = f"{'nt' if a.dna else 'aa'}_n{a.nseq}_l{a.len}_s{a.sub}_i{a.indel}_seed{a.seed}" + (f"_frag{a.frag.replace(',', '-')}" if a.frag else "")
+    sim_main(a)
+
+
+def set_name(a):
+    return (f"{'nt' if a.dna else 'aa'}_n{a.nseq}_l{a.len}_s{a.sub}_i{a.indel}_seed{a.seed}"
+            + (f"_frag{a.frag.replace(',', '-')}" if a.frag else ""))
+
+
+def sim_main(a):
+    a.set = set_name(a)
     with concurrent.futures.ThreadPoolExecutor(a.j) as ex:
         res = sorted(ex.map(lambda k: run_case(a, k), range(a.cases)))
-    for k, s, secs in res:
-        print(f"case{k}\t" + ("failed" if s is None else f"{s[0]:.4f}\t{s[1]:.4f}") + f"\t{secs:.1f}s")
-    ok = [s for _, s, _ in res if s]
+    with open(os.path.join(SIM, a.set, f"{a.tag}.tsv"), "w") as f:
+        f.write("case\tSP\tTC\tseconds\tcpu\trss_mb\targs\n")
+        for k, s, secs, cpu, rss in res:
+            sp, tc = ("", "") if s is None else (f"{s[0]:.4f}", f"{s[1]:.4f}")
+            f.write(f"case{k}\t{sp}\t{tc}\t{secs:.2f}\t{cpu:.2f}\t{rss:.1f}\t{a.args}\n")
+    for k, s, secs, cpu, rss in res:
+        print(f"case{k}\t" + ("failed" if s is None else f"{s[0]:.4f}\t{s[1]:.4f}") + f"\t{secs:.1f}s {rss:.0f} MiB")
+    ok = [s for _, s, _, _, _ in res if s]
     if ok:
         print(f"{a.tag} {a.set} {a.args!r}: SP {sum(s[0] for s in ok) / len(ok):.4f} "
               f"TC {sum(s[1] for s in ok) / len(ok):.4f} ({len(ok)}/{len(res)})")

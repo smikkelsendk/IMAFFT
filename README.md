@@ -39,6 +39,26 @@ the exact port IMAFFT grew out of. Please cite MAFFT for the algorithms.
   single-threaded result, for every N. (MAFFT's own threaded iterative
   refinement gives results that can vary between runs.)
 
+## IMAFFT compared with CMAFFT (MAFFT-identical)
+
+Single-threaded, i9-13900K; SP = fraction of reference residue pairs
+reproduced (higher is better). Full tables, method and caveats:
+[docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
+| input | mode | SP CMAFFT | SP IMAFFT | CPU time | peak memory |
+|---|---|---:|---:|---|---|
+| BAliBASE 3 (386) | FFT-NS-2 / FFT-NS-i / L-INS-i | 0.826 / 0.856 / 0.871 | 0.826 / 0.855 / 0.871 | 1.0x / 1.12x faster / 0.93x | same |
+| BAliBASE 3 (386) | PartTree | 0.828 | 0.829 | same | same |
+| BAliBASE 3 (386) | PartTree + `--maxiterate 2` | refused | 0.854 | 1/3 of FFT-NS-i's | same |
+| simulated, 1000 proteins | FFT-NS-2 / FFT-NS-i | 0.717 / 0.728 | 0.717 / 0.728 | 1.45x / 1.48x faster | same |
+| simulated, 1000 proteins | PartTree | 0.687 | 0.704 | same | same |
+| simulated, 25,000 proteins | `--auto` | 0.697 | 0.710 | 2.96x faster | 1.8 -> 2.8 GiB |
+| simulated, 31 kb DNA + fragments | FFT-NS-2 | 0.609 | 0.598 (6 cases, p 0.38) | 3.34x faster | 0.4 -> 3.2 GiB |
+
+In short: the same quality where MAFFT already does well, better
+PartTree and very large `--auto` runs, faster on larger inputs, and more
+memory where that buys speed or quality.
+
 ## Performance
 
 Wall time on an Intel i9-13900K, compared with MAFFT 7.526 run the default
