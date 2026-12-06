@@ -76,9 +76,6 @@ void refine_opts_default( refine_opts *o )
 /* value as written with "%#6.3f" and read back by input_new() */
 static double hat2_round( double v )
 {
-#ifndef CMAFFT_UPSTREAM_QUIRKS
-	return v;   /* the value itself, not upstream's 3-decimal text */
-#endif
 	char buf[64];
 	snprintf( buf, sizeof buf, "%#6.3f", v );
 	buf[6] = 0;   /* input_new reads six characters */

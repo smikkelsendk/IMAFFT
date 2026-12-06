@@ -647,9 +647,7 @@ static void settle_options( options *o, const char *input, size_t len, int nseq 
 		/* the fragment, parttree and genafpair cases exited above */
 	}
 
-#ifdef CMAFFT_UPSTREAM_QUIRKS
 	if( o->iterate > 16 ) o->iterate = 16;   /* iteratelimit for BAATARI2 */
-#endif
 
 	if( o->cycle == 0 )   /* tree output mode: treeoutopt="-t -T" */
 	{

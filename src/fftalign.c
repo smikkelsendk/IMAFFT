@@ -9,8 +9,10 @@
  * Ports of Falign(), fft() and the helpers in fftFunctions.c.  Floating
  * point order is kept exactly, including upstream quirks:
  *  - for nucleotides only residue code 0 ('a') enters the FFT signal
- *    (cmafft: a nucleotide signal, upstream's under CMAFFT_UPSTREAM_QUIRKS);
- *  - blockAlign2 compares against the previous iteration's maxj.
+ *    (a four-base signal gave the same alignments on simulated DNA and
+ *    was 1.6x slower, so IMAFFT keeps upstream's);
+ *  - blockAlign2 compares against the previous iteration's maxj (the
+ *    obvious fix changed no alignment on BAliBASE or simulated DNA).
  *
  * Derived from MAFFT (Copyright (c) 2009 Kazutaka Katoh, BSD license);
  * fft() after H. Okumura, "C gengo niyoru saishin algorithm jiten".
@@ -306,44 +308,11 @@ static void seq_vec_4( cplx *result, double incr, const char *seq )
 	{
 		c = *seq++;
 		if( c == 'a' ) result->R += incr;
-#ifdef CMAFFT_UPSTREAM_QUIRKS
 		else if( c == 't' ) result->R -= incr;
-#else
-		else if( c == 't' || c == 'u' ) result->R -= incr;
-#endif
 		else if( c == 'g' ) result->I += incr;
 		else if( c == 'c' ) result->I -= incr;
 	}
 }
-
-#ifndef CMAFFT_UPSTREAM_QUIRKS
-/* DNA signal of the normal mode.  Upstream's Falign() gives nucleotides
- * one channel and fills it through seq_vec_3, so only code 0 ('a') enters
- * the FFT; cmafft uses the nucleotide signal (CMAFFT_DNA_SIGNAL 4: one
- * channel per base, as in Katoh et al. 2002; 2: seq_vec_4's a/t, g/c
- * complex signal of the long-sequence mode).  'u' counts as 't'. */
-#ifndef CMAFFT_DNA_SIGNAL
-#define CMAFFT_DNA_SIGNAL 2
-#endif
-static void seq_vec_dna( cplx **result, double incr, const char *seq )
-{
-#if CMAFFT_DNA_SIGNAL == 4
-	int i;
-	for( i=0; *seq; i++ )
-	{
-		switch( *seq++ )
-		{
-			case 'a': result[0][i].R += incr; break;
-			case 'g': result[1][i].R += incr; break;
-			case 'c': result[2][i].R += incr; break;
-			case 't': case 'u': result[3][i].R += incr; break;
-		}
-	}
-#else
-	seq_vec_4( result[0], incr, seq );
-#endif
-}
-#endif
 
 static int get_kouho( int *kouho, int nkouho, double *soukan, int nlen2 )
 {
@@ -600,11 +569,7 @@ static void block_align( struct fft_state *f, int penalty, int *cut1, int *cut2,
 			for( k=0; k<klim; k++ )
 			{
 				if( k && k<*ncut-1 && j<*ncut-1 ) continue;
-#ifdef CMAFFT_UPSTREAM_QUIRKS
 				if( crossscore[i-1][k] > maxj )   /* upstream compares with the other loop's maximum */
-#else
-				if( crossscore[i-1][k] > maxi )
-#endif
 				{
 					pointi = k;
 					maxi = crossscore[i-1][k];
@@ -727,11 +692,7 @@ static struct fft_state *get_state( dp_workspace *ws, const scoring *sc, const d
 	f->seg2 = xcalloc( MAXSEG, sizeof( segment ) );
 	f->sorted1 = xcalloc( MAXSEG, sizeof( segment * ) );
 	f->sorted2 = xcalloc( MAXSEG, sizeof( segment * ) );
-#if !defined( CMAFFT_UPSTREAM_QUIRKS ) && CMAFFT_DNA_SIGNAL == 4
-	if( sc->scoremtx == -1 ) f->n20or4or2 = 4;
-#else
 	if( sc->scoremtx == -1 ) f->n20or4or2 = 1;
-#endif
 	else if( fa->fftscore ) f->n20or4or2 = 1;
 	else f->n20or4or2 = 20;
 	return f;
@@ -804,20 +765,12 @@ double dp_falign( dp_workspace *ws, const scoring *sc, const dp_fft_args *fa,
 		for( j=0; j<nch; j++ ) memset( f->seqVector1[j], 0, nlen * sizeof( cplx ) );
 		if( protein_signal )
 			for( i=0; i<clus1; i++ ) seq_vec_5( sc, f->seqVector1[0], eff1[i], tmpseq1[i] );
-#ifndef CMAFFT_UPSTREAM_QUIRKS
-		else if( sc->scoremtx == -1 )
-			for( i=0; i<clus1; i++ ) seq_vec_dna( f->seqVector1, eff1[i], tmpseq1[i] );
-#endif
 		else
 			for( i=0; i<clus1; i++ ) seq_vec_3( sc, f->seqVector1, nch, eff1[i], tmpseq1[i] );
 
 		for( j=0; j<nch; j++ ) memset( f->seqVector2[j], 0, nlen * sizeof( cplx ) );
 		if( protein_signal )
 			for( i=0; i<clus2; i++ ) seq_vec_5( sc, f->seqVector2[0], eff2[i], tmpseq2[i] );
-#ifndef CMAFFT_UPSTREAM_QUIRKS
-		else if( sc->scoremtx == -1 )
-			for( i=0; i<clus2; i++ ) seq_vec_dna( f->seqVector2, eff2[i], tmpseq2[i] );
-#endif
 		else
 			for( i=0; i<clus2; i++ ) seq_vec_3( sc, f->seqVector2, nch, eff2[i], tmpseq2[i] );
 

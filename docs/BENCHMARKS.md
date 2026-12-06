@@ -14,12 +14,12 @@ All 386 reference alignments (RV11-RV50); SP and TC from BAliBASE's own `bali_sc
 | | cases | SP CMAFFT | SP IMAFFT | change | TC CMAFFT | TC IMAFFT | IMAFFT better / worse | CPU CMAFFT | CPU IMAFFT | peak mem CMAFFT | peak mem IMAFFT |
 |---|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|
 | FFT-NS-2 (default) | 386 | 0.826 | 0.826 | +0.000 | 0.500 | 0.500 | 1 / 0 (p 1.00) | 19.6 s | 19.6 s (1.00x) | 443 MiB | 444 MiB |
-| FFT-NS-i (`--maxiterate 1000`) | 386 | 0.856 | 0.855 | -0.000 | 0.571 | 0.570 | 13 / 19 (p 0.38) | 317 s | 282 s (1.12x) | 444 MiB | 444 MiB |
-| L-INS-i | 386 | 0.871 | 0.871 | -0.000 | 0.607 | 0.608 | 8 / 8 (p 1.00) | 823 s | 889 s (0.93x) | 938 MiB | 938 MiB |
-| G-INS-i | 386 | 0.879 | 0.879 | +0.000 | 0.616 | 0.616 | 7 / 11 (p 0.48) | 671 s | 693 s (0.97x) | 885 MiB | 885 MiB |
-| E-INS-i | 386 | 0.861 | 0.861 | -0.000 | 0.584 | 0.584 | 9 / 13 (p 0.52) | 911 s | 960 s (0.95x) | 921 MiB | 957 MiB |
-| PartTree (`--parttree`) | 386 | 0.828 | 0.829 | +0.001 | 0.502 | 0.506 | 47 / 26 (p 0.02) | 20.2 s | 20.5 s (0.99x) | 428 MiB | 428 MiB |
-| PartTree + `--maxiterate 2` | 386 | refused | 0.854 | | - | 0.564 | - | - | 95.7 s | - | 428 MiB |
+| FFT-NS-i (`--maxiterate 1000`) | 386 | 0.856 | 0.856 | -0.000 | 0.571 | 0.571 | 4 / 6 (p 0.75) | 317 s | 282 s (1.12x) | 444 MiB | 444 MiB |
+| L-INS-i | 386 | 0.871 | 0.871 | +0.000 | 0.607 | 0.607 | 2 / 3 (p 1.00) | 823 s | 816 s (1.01x) | 938 MiB | 938 MiB |
+| G-INS-i | 386 | 0.879 | 0.879 | -0.000 | 0.616 | 0.616 | 0 / 1 (p 1.00) | 671 s | 666 s (1.01x) | 885 MiB | 885 MiB |
+| E-INS-i | 386 | 0.861 | 0.861 | -0.000 | 0.584 | 0.584 | 0 / 1 (p 1.00) | 911 s | 898 s (1.01x) | 921 MiB | 951 MiB |
+| PartTree (`--parttree`) | 386 | 0.828 | 0.829 | +0.001 | 0.502 | 0.506 | 47 / 26 (p 0.02) | 20.2 s | 20.4 s (0.99x) | 428 MiB | 428 MiB |
+| PartTree + `--maxiterate 2` | 386 | refused | 0.854 | | - | 0.564 | - | - | 95.8 s | - | 428 MiB |
 
 ## Simulated families
 
@@ -27,56 +27,63 @@ Families evolved along a random tree from a random root sequence (substitutions 
 
 | | cases | SP CMAFFT | SP IMAFFT | change | TC CMAFFT | TC IMAFFT | IMAFFT better / worse | CPU CMAFFT | CPU IMAFFT | peak mem CMAFFT | peak mem IMAFFT |
 |---|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|
-| Protein, 20 seqs x 300, low divergence: FFT-NS-2 | 40 | 0.896 | 0.896 | -0.000 | 0.773 | 0.773 | 0 / 1 (p 1.00) | 0.8 s | 0.8 s (0.99x) | 28 MiB | 28 MiB |
-| Protein, 20 seqs x 300, low divergence: L-INS-i | 40 | 0.920 | 0.920 | +0.000 | 0.789 | 0.789 | 1 / 1 (p 1.00) | 12.3 s | 11.4 s (1.08x) | 28 MiB | 28 MiB |
-| Protein, 20 seqs x 300, medium divergence: FFT-NS-2 | 40 | 0.811 | 0.811 | +0.000 | 0.667 | 0.667 | 0 / 0 | 0.8 s | 0.8 s (0.96x) | 28 MiB | 28 MiB |
-| Protein, 20 seqs x 300, medium divergence: L-INS-i | 40 | 0.861 | 0.861 | +0.000 | 0.708 | 0.708 | 3 / 1 (p 0.62) | 12.3 s | 11.9 s (1.03x) | 28 MiB | 28 MiB |
-| Protein, 20 seqs x 300, high divergence: FFT-NS-2 | 40 | 0.656 | 0.656 | -0.000 | 0.524 | 0.524 | 0 / 1 (p 1.00) | 0.8 s | 0.8 s (0.99x) | 28 MiB | 28 MiB |
-| Protein, 20 seqs x 300, high divergence: L-INS-i | 40 | 0.749 | 0.749 | +0.000 | 0.590 | 0.590 | 1 / 1 (p 1.00) | 14.1 s | 12.8 s (1.11x) | 28 MiB | 28 MiB |
-| DNA, 20 seqs x 1000: FFT-NS-2 | 40 | 0.849 | 0.849 | -0.000 | 0.655 | 0.655 | 2 / 3 (p 1.00) | 4.1 s | 4.2 s (0.98x) | 35 MiB | 35 MiB |
-| DNA, 20 seqs x 1000: L-INS-i | 40 | 0.861 | 0.861 | -0.000 | 0.633 | 0.633 | 4 / 3 (p 1.00) | 104 s | 103 s (1.01x) | 51 MiB | 51 MiB |
-| Protein, 1 full + 49 fragments (100-300 of 400): FFT-NS-2 | 20 | 0.749 | 0.749 | +0.000 | 0.525 | 0.526 | 4 / 4 (p 1.00) | 1.0 s | 1.0 s (1.05x) | 36 MiB | 36 MiB |
-| Protein, 1 full + 49 fragments (100-300 of 400): L-INS-i | 20 | 0.828 | 0.828 | +0.000 | 0.592 | 0.592 | 4 / 4 (p 1.00) | 40.5 s | 39.5 s (1.02x) | 36 MiB | 36 MiB |
-| Protein, 1000 seqs x 250: FFT-NS-2 | 10 | 0.717 | 0.717 | -0.000 | 0.519 | 0.519 | 2 / 2 (p 1.00) | 17.4 s | 12.0 s (1.45x) | 295 MiB | 295 MiB |
-| Protein, 1000 seqs x 250: FFT-NS-i (`--maxiterate 2`) | 10 | 0.728 | 0.728 | +0.000 | 0.518 | 0.518 | 3 / 4 (p 1.00) | 2899 s | 1964 s (1.48x) | 426 MiB | 427 MiB |
-| Protein, 1000 seqs x 250: PartTree | 10 | 0.687 | 0.704 | +0.017 | 0.412 | 0.482 | 8 / 2 (p 0.11) | 14.2 s | 14.3 s (0.99x) | 295 MiB | 295 MiB |
-| Protein, 1000 seqs x 250: PartTree + `--maxiterate 2` | 10 | refused | 0.718 | | - | 0.484 | - | - | 1983 s | - | 442 MiB |
-| DNA, 1 x 31 kb + 15 fragments of 3-9 kb: FFT-NS-2 | 6 | 0.609 | 0.598 | -0.011 | 0.329 | 0.316 | 1 / 4 (p 0.38) | 241 s | 72.4 s (3.34x) | 367 MiB | 3.2 GiB |
-| Protein, 25,000 seqs x 150: `--auto` | 3 | 0.697 | 0.710 | +0.013 | 0.401 | 0.406 | 3 / 0 (p 0.25) | 1331 s | 450 s (2.96x) | 1.8 GiB | 2.8 GiB |
+| Protein, 20 seqs x 300, low divergence: FFT-NS-2 | 40 | 0.896 | 0.896 | -0.000 | 0.773 | 0.773 | 0 / 1 (p 1.00) | 0.8 s | 0.8 s (1.00x) | 28 MiB | 28 MiB |
+| Protein, 20 seqs x 300, low divergence: L-INS-i | 40 | 0.920 | 0.920 | +0.000 | 0.789 | 0.789 | 0 / 0 | 12.3 s | 11.5 s (1.07x) | 28 MiB | 28 MiB |
+| Protein, 20 seqs x 300, medium divergence: FFT-NS-2 | 40 | 0.811 | 0.811 | +0.000 | 0.667 | 0.667 | 0 / 0 | 0.8 s | 0.8 s (0.95x) | 28 MiB | 28 MiB |
+| Protein, 20 seqs x 300, medium divergence: L-INS-i | 40 | 0.861 | 0.861 | +0.000 | 0.708 | 0.708 | 0 / 0 | 12.3 s | 12.0 s (1.02x) | 28 MiB | 28 MiB |
+| Protein, 20 seqs x 300, high divergence: FFT-NS-2 | 40 | 0.656 | 0.656 | -0.000 | 0.524 | 0.524 | 0 / 1 (p 1.00) | 0.8 s | 0.8 s (0.97x) | 28 MiB | 28 MiB |
+| Protein, 20 seqs x 300, high divergence: L-INS-i | 40 | 0.749 | 0.749 | +0.000 | 0.590 | 0.590 | 0 / 0 | 14.1 s | 13.0 s (1.09x) | 28 MiB | 28 MiB |
+| DNA, 20 seqs x 1000: FFT-NS-2 | 40 | 0.849 | 0.849 | -0.000 | 0.655 | 0.655 | 2 / 3 (p 1.00) | 4.1 s | 4.1 s (0.98x) | 35 MiB | 33 MiB |
+| DNA, 20 seqs x 1000: L-INS-i | 40 | 0.861 | 0.861 | -0.000 | 0.633 | 0.633 | 1 / 1 (p 1.00) | 104 s | 104 s (1.00x) | 51 MiB | 51 MiB |
+| Protein, 1 full + 49 fragments (100-300 of 400): FFT-NS-2 | 20 | 0.749 | 0.749 | +0.000 | 0.525 | 0.526 | 4 / 4 (p 1.00) | 1.0 s | 0.9 s (1.08x) | 36 MiB | 31 MiB |
+| Protein, 1 full + 49 fragments (100-300 of 400): L-INS-i | 20 | 0.828 | 0.828 | +0.000 | 0.592 | 0.592 | 1 / 0 (p 1.00) | 40.5 s | 39.1 s (1.03x) | 36 MiB | 31 MiB |
+| Protein, 1000 seqs x 250: FFT-NS-2 | 10 | 0.717 | 0.717 | -0.000 | 0.519 | 0.519 | 2 / 2 (p 1.00) | 17.4 s | 12.1 s (1.44x) | 295 MiB | 261 MiB |
+| Protein, 1000 seqs x 250: FFT-NS-i (`--maxiterate 2`) | 10 | 0.728 | 0.728 | +0.000 | 0.518 | 0.518 | 2 / 2 (p 1.00) | 2899 s | 1968 s (1.47x) | 426 MiB | 427 MiB |
+| Protein, 1000 seqs x 250: PartTree | 10 | 0.687 | 0.704 | +0.017 | 0.412 | 0.482 | 8 / 2 (p 0.11) | 14.2 s | 14.4 s (0.99x) | 295 MiB | 270 MiB |
+| Protein, 1000 seqs x 250: PartTree + `--maxiterate 2` | 10 | refused | 0.718 | | - | 0.484 | - | - | 1985 s | - | 442 MiB |
+| DNA, 1 x 31 kb + 15 fragments of 3-9 kb: FFT-NS-2 | 30 | 0.640 | 0.646 | +0.006 | 0.329 | 0.335 | 15 / 13 (p 0.85) | 1308 s | 362 s (3.61x) | 848 MiB | 3.2 GiB |
+| Protein, 25,000 seqs x 150: `--auto` | 3 | 0.697 | 0.710 | +0.013 | 0.401 | 0.406 | 3 / 0 (p 0.25) | 1331 s | 459 s (2.90x) | 1.8 GiB | 2.1 GiB |
 
 ## Reading the numbers
 
-- **Quality is level on everything MAFFT handles well.** On BAliBASE and on
-  small and medium simulated families, IMAFFT and CMAFFT score the same
-  within noise in every mode: most cases give identical alignments, and
-  the few that differ go both ways.
+- **Quality is level wherever MAFFT already does well.** On BAliBASE and
+  on small and medium simulated families, IMAFFT gives CMAFFT's (that is,
+  MAFFT's) alignment in nearly every case; the few that differ come from
+  the float distance matrices and go both ways.
 - **Where IMAFFT is better:** PartTree (groups of 200 instead of 50; SP
-  +0.017 and TC +0.07 on 1000 simulated sequences), PartTree with
-  refinement (which MAFFT and CMAFFT refuse: on BAliBASE about FFT-NS-i's
+  +0.017 and TC +0.07 on 1000 simulated proteins), PartTree with
+  refinement (which MAFFT and CMAFFT refuse: on BAliBASE FFT-NS-i's
   accuracy at a third of its CPU time), and `--auto` on 20,000-50,000
   sequences (the full guide tree instead of the memory-saving one: SP
-  +0.013, all 3 cases better, and 3x faster here).
+  +0.013, all 3 cases better, and 2.9x faster).
 - **Speed:** level on small inputs, 1.1-1.5x faster on FFT-NS-i and on
-  1000 sequences, about 3x on the large and the long-sequence cases. On
-  L/G/E-INS-i BAliBASE totals are 3-7% slower: in the 333 cases where both
-  refine along the same path IMAFFT is 1.3% faster (L-INS-i), but in the
-  other 53 its changes send iterative refinement down a different path
-  that took more iterations in 33 cases and fewer in 20, among them some
-  of the largest. That depends on the input, not on slower code.
-- **Memory:** usually the same. IMAFFT uses more where it trades memory
-  for speed or quality: `--auto` keeps the full guide tree (2.8 GiB
-  instead of 1.8 GiB at 25,000 sequences; about 2 n^2 bytes for the
-  distance matrix), and long sequences use the fast in-memory aligner for
-  every merge up to 30,000 x 30,000 cells instead of switching to the
-  linear-memory one after the first long merge (3.2 GiB instead of 0.4
-  GiB, 3.3x faster). Where both keep a full distance matrix, IMAFFT's
+  1000 sequences, about 3x on very many and on long sequences.
+- **Memory:** usually the same or lower. IMAFFT uses more where that buys
+  speed or quality: `--auto` keeps the full guide tree (2.1 GiB instead of
+  1.8 GiB at 25,000 sequences; about 2 n^2 bytes for the distance
+  matrix), and long sequences use the fast in-memory aligner for every
+  merge up to 30,000 x 30,000 cells instead of switching to the
+  linear-memory one after the first long merge (3.2 GiB instead of 0.8
+  GiB, 3.6x faster). Where both keep a full distance matrix, IMAFFT's
   float matrices halve its memory (not in these tables; measured earlier:
   15.6 GB instead of 31 GB at 88,000 sequences).
-- **Long sequences:** the 6 simulated cases score slightly lower with
-  IMAFFT (SP -0.011, 1 better / 4 worse, p 0.38); an earlier measurement
-  of the same setting on 64 cases was level (18 better / 24 worse,
-  p 0.44), so this is most likely noise, but the sample is small.
+
+## Changes that were tried and dropped
+
+Each departure from MAFFT was measured on its own: IMAFFT against a build
+with only that change undone (BAliBASE 3 in six modes, the simulated sets
+it can affect, and the regression corpus). A change stayed only if it
+improved quality, speed, memory or the inputs accepted. Dropped:
+
+| change | result |
+|---|---|
+| exact distances between stages (no 3-decimal text rounding) | FFT-NS-i 10 better / 14 worse, L/G/E-INS-i 24 / 32, SP up to -0.0005 (not significant); 4-9% more CPU on L/G/E-INS-i from longer refinement |
+| exact local-alignment scores (no 5-decimal text) | no alignment changed |
+| no cap of 16 on `--maxiterate` | no BAliBASE or simulated input refined past 16 iterations |
+| four-base DNA FFT signal | no alignment changed on 170 simulated DNA families; 1.6x slower |
+| FFT anchor chaining fix | no alignment changed |
+| actual gap profiles in the linear-memory aligner's cache | no alignment changed (24 x 30 kb DNA), slightly slower |
 
 Rows are reproduced with `tools/versus.py run --only KEY` (e.g. `linsi`,
-`aa_1000`); this section is written by hand, the tables by
+`aa_1000`); these two sections are written by hand, the tables by
 `tools/versus.py report`.

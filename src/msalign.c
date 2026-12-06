@@ -8,8 +8,8 @@
  * Port of MSalignmm, MSalignmm_rec and MSalignmm_tanni (MSalignmm.c),
  * keeping upstream's floating point order.  Upstream builds the merged
  * gap-opening/closing profiles from local buffers that stay zero when a
- * child profile comes from the cache; cmafft uses the child's actual
- * values (upstream's way under CMAFFT_UPSTREAM_QUIRKS).
+ * child profile comes from the cache; using the child's actual values
+ * changed no alignment (24 x 30 kb simulated DNA), so IMAFFT keeps this.
  *
  * Derived from MAFFT (Copyright (c) 2009 Kazutaka Katoh, BSD license).
  */
@@ -978,16 +978,10 @@ double dp_align_profile_memsave( const scoring *sc, const dp_profile_args *a, ch
 			*a->cpmxresult = alloc_rows( nalphabets+3, alen+1 );
 			ms_createcpmxresult( nalphabets, *a->cpmxresult, totaleff1, totaleff2, cpmx1pt, cpmx2pt, mgt1, mgt2 );
 			ms_creategapfreqresult( ( *a->cpmxresult )[nalphabets], totaleff1, totaleff2, gapfreq1pt, gapfreq2pt, mgt1, mgt2 );
-#ifdef CMAFFT_UPSTREAM_QUIRKS
 			/* upstream: the local ogcp/fgcp buffers, which stay zero when a
 			 * child came from the cache */
 			ms_createogresult( ( *a->cpmxresult )[nalphabets+1], totaleff1, totaleff2, ogcp1o, ogcp2o, gapfreq1pt, gapfreq2pt, mgt1, mgt2 );
 			ms_createfgresult( ( *a->cpmxresult )[nalphabets+2], totaleff1, totaleff2, fgcp1o, fgcp2o, gapfreq1pt, gapfreq2pt, mgt1, mgt2 );
-#else
-			/* the children's actual gap counts, cached or computed (as A__align) */
-			ms_createogresult( ( *a->cpmxresult )[nalphabets+1], totaleff1, totaleff2, ogcp1opt, ogcp2opt, gapfreq1pt, gapfreq2pt, mgt1, mgt2 );
-			ms_createfgresult( ( *a->cpmxresult )[nalphabets+2], totaleff1, totaleff2, fgcp1opt, fgcp2opt, gapfreq1pt, gapfreq2pt, mgt1, mgt2 );
-#endif
 		}
 		else
 			*a->cpmxresult = NULL;

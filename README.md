@@ -7,9 +7,9 @@ build. The command is `imafft`.
 
 IMAFFT is derived from MAFFT 7.526 (Katoh & Standley 2013, *Mol. Biol.
 Evol.* 30:772-780) and accepts MAFFT's command-line options, but it is
-**not byte-compatible** with MAFFT: several upstream bugs and limits are
-fixed where they cost alignment quality (see [Differences from
-MAFFT](#differences-from-mafft)). It is an independent project, not an
+**not byte-compatible** with MAFFT: a few of MAFFT's limits are lifted
+where benchmarks show better alignments, speed or memory use (see
+[Differences from MAFFT](#differences-from-mafft)). It is an independent project, not an
 official MAFFT release and not endorsed by MAFFT's author. For output
 identical to MAFFT's, use [CMAFFT](https://github.com/smikkelsendk/CMAFFT),
 the exact port IMAFFT grew out of. Please cite MAFFT for the algorithms.
@@ -21,14 +21,14 @@ the exact port IMAFFT grew out of. Please cite MAFFT for the algorithms.
   script, no helpers, no temp files and no installation step: copy it and run.
 - **Native Windows build.** A static `imafft.exe` that runs from `cmd` or
   PowerShell: no Cygwin, MSYS2 or WSL needed.
-- **MAFFT's algorithms, minus some of its bugs.** The code started as an
+- **MAFFT's algorithms, with measured improvements.** The code started as an
   exact port (CMAFFT): built with upstream's behaviour (`imafft-quirks`, a
   test build), its output is still identical, byte for byte, to MAFFT 7.526
   on Linux (checked on the BAliBASE 3 benchmark in 7 modes and on tens of
-  thousands of random cases; see [Testing](#testing)). `imafft` fixes the
-  upstream bugs and limits that change alignments, keeping each fix only if
-  alignment quality on the benchmarks does not drop. The output is the same
-  on every platform IMAFFT builds on.
+  thousands of random cases; see [Testing](#testing)). `imafft` changes
+  MAFFT's behaviour only where a benchmark shows a gain in quality, speed,
+  memory or accepted input, and each change was measured on its own. The
+  output is the same on every platform IMAFFT builds on.
 - **Stricter about bad input.** MAFFT quietly drops what it cannot read
   (digits in sequences, text before the first title, junk in a `--merge`
   table or an option value) and aligns the rest, sometimes exiting 0 with
@@ -47,13 +47,13 @@ reproduced (higher is better). Full tables, method and caveats:
 
 | input | mode | SP CMAFFT | SP IMAFFT | CPU time | peak memory |
 |---|---|---:|---:|---|---|
-| BAliBASE 3 (386) | FFT-NS-2 / FFT-NS-i / L-INS-i | 0.826 / 0.856 / 0.871 | 0.826 / 0.855 / 0.871 | 1.0x / 1.12x faster / 0.93x | same |
+| BAliBASE 3 (386) | FFT-NS-2 / FFT-NS-i / L-INS-i | 0.826 / 0.856 / 0.871 | 0.826 / 0.856 / 0.871 | 1.0x / 1.12x faster / 1.0x | same |
 | BAliBASE 3 (386) | PartTree | 0.828 | 0.829 | same | same |
 | BAliBASE 3 (386) | PartTree + `--maxiterate 2` | refused | 0.854 | 1/3 of FFT-NS-i's | same |
-| simulated, 1000 proteins | FFT-NS-2 / FFT-NS-i | 0.717 / 0.728 | 0.717 / 0.728 | 1.45x / 1.48x faster | same |
+| simulated, 1000 proteins | FFT-NS-2 / FFT-NS-i | 0.717 / 0.728 | 0.717 / 0.728 | 1.44x / 1.47x faster | same |
 | simulated, 1000 proteins | PartTree | 0.687 | 0.704 | same | same |
-| simulated, 25,000 proteins | `--auto` | 0.697 | 0.710 | 2.96x faster | 1.8 -> 2.8 GiB |
-| simulated, 31 kb DNA + fragments | FFT-NS-2 | 0.609 | 0.598 (6 cases, p 0.38) | 3.34x faster | 0.4 -> 3.2 GiB |
+| simulated, 25,000 proteins | `--auto` | 0.697 | 0.710 | 2.90x faster | 1.8 -> 2.1 GiB |
+| simulated, 31 kb DNA + fragments | FFT-NS-2 | 0.640 | 0.646 (30 cases, p 0.85) | 3.61x faster | 0.8 -> 3.2 GiB |
 
 In short: the same quality where MAFFT already does well, better
 PartTree and very large `--auto` runs, faster on larger inputs, and more
@@ -179,49 +179,55 @@ and the status stays 0 (as with MAFFT).
 
 ### Differences from MAFFT
 
-Besides the input checks above, IMAFFT departs from MAFFT 7.526
-where MAFFT's behaviour is a bug or an arbitrary limit:
+Besides the input checks above, IMAFFT departs from MAFFT 7.526 only
+where a benchmark shows a gain in quality, speed, memory or the inputs it
+accepts ([docs/BENCHMARKS.md](docs/BENCHMARKS.md)):
 
+- **`--parttree`** groups up to 200 sequences (`--partsize`; MAFFT: 50):
+  BAliBASE 3 SP 0.828 -> 0.829 (47 cases better, 26 worse), HomFam
+  0.723 -> 0.741, 1000 simulated proteins 0.687 -> 0.704, at about the
+  same time.
+- **`--parttree` (and `--dpparttree`) with `--maxiterate N`** refines the
+  alignment, as for the other strategies; MAFFT refuses it. On BAliBASE 3
+  this lifts PartTree to FFT-NS-i's accuracy (SP 0.854) at a third of
+  FFT-NS-i's time. Refinement compares all pairs of sequences, so above
+  60,000 sequences it is refused, as MAFFT refuses `--maxiterate` above 1
+  there.
+- **`--auto`** keeps the full guide tree up to 50,000 sequences (MAFFT
+  switches to the memory-saving tree of `--large` at 20,000): SP 0.697 ->
+  0.710 on 25,000 simulated proteins (all cases better), 0.667 -> 0.703 on
+  HomFam's families of 20,000+ sequences, and faster; the distance matrix
+  needs about 2 n^2 bytes (2.1 GiB peak at 25,000 sequences, about 5 GB
+  at 50,000).
+- **Long sequences** (over 30,000 positions): the slow linear-memory
+  aligner is used only for merges whose DP matrix would be larger than
+  30,000 x 30,000, not for every merge after the first long one: 3.6x
+  faster on a long DNA sequence with fragments, same quality (30 cases,
+  15 better / 13 worse), 3.2 GiB of memory instead of 0.8 GiB.
+- **Distance matrices** are stored as 4-byte floats (computed in double):
+  half the memory for large inputs (88,000 sequences: 15.6 GB instead of
+  31 GB); alignments rarely change (BAliBASE 3: 7 cases better, 9 worse
+  over five modes).
 - **Selenocysteine (`U`) and pyrrolysine (`O`)** in proteins are scored as
   `C` and `K` and kept in the output; MAFFT refuses such input (4 of the 94
   HomFam families).
-- **`--parttree` (and `--dpparttree`) with `--maxiterate N`** refines the
-  alignment, as for the other strategies; MAFFT refuses or ignores it. On
-  BAliBASE 3 this lifts PartTree to about FFT-NS-i's accuracy (SP 0.828 ->
-  0.853) at a quarter of FFT-NS-i's time. Refinement compares all pairs of
-  sequences, so above 60,000 sequences it is refused, as MAFFT refuses
-  `--maxiterate` above 1 there.
-- **`--auto`** keeps the full guide tree up to 50,000 sequences (MAFFT
-  switches to the memory-saving tree of `--large` at 20,000): HomFam
-  families of 20,000+ sequences SP 0.667 -> 0.703; the distance matrix
-  needs about 2 n^2 bytes (5 GB at 50,000 sequences).
-- **`--parttree`** groups up to 200 sequences (`--partsize`; MAFFT: 50):
-  HomFam SP 0.723 -> 0.741 at about 1.2x PartTree's time.
-- **`--maxiterate N`** runs up to N iterations; MAFFT silently stops at 16.
-- **Distances and constraint scores** are passed between stages as exact
-  values; MAFFT rounds them through text (`%f`/`%d`) between its programs.
-  Alignments rarely change; one corpus case that crashes MAFFT (no guide
-  tree can be built from the rounded distances) now aligns.
-- **Long sequences** (over 30,000 positions): the slow linear-memory
-  aligner is used only for merges whose DP matrix would be larger than
-  30,000 x 30,000, not for every merge after the first long one (3-5x
-  faster on a long sequence with fragments, same quality).
-- **DNA FFT signal**: all four bases (MAFFT uses only the `a` positions
-  outside its long-sequence mode).
-- **Distance matrices** are stored as 4-byte floats (computed in double):
-  half the memory for large inputs (88,000 sequences: 15.6 GB instead of
-  31 GB), alignment quality unchanged within noise.
-- **FFT anchor chaining** compares with the current best score instead of
-  the previous iteration's, and the **linear-memory aligner** (sequences
-  over 30,000 positions) uses the cached gap profiles of sub-alignments
-  instead of zero-filled buffers.
 
-On BAliBASE 3 every mode scores the same as MAFFT within noise (the largest
-change: FFT-NS-i SP -0.0003, 13 cases better and 15 worse); `docs/PLAN.md`
-("Quality") has the numbers. `make build/imafft-quirks` builds the same
-sources with `-DCMAFFT_UPSTREAM_QUIRKS`, which keeps MAFFT's behaviour in
-all of these (not the input checks); it exists for testing (below) and is
-not released.
+Everything else aligns exactly as MAFFT does: on BAliBASE 3, FFT-NS-2,
+FFT-NS-i and L/G/E-INS-i give MAFFT's alignments in all but a handful of
+cases, which come from the float distance matrices. `make
+build/imafft-quirks` builds the same sources with
+`-DCMAFFT_UPSTREAM_QUIRKS`, which keeps MAFFT's behaviour in all of these
+(not the input checks); it exists for testing (below) and is not
+released.
+
+Tried and dropped, because no benchmark showed a gain: exact distances
+and local-alignment scores between stages instead of MAFFT's 3- and
+5-decimal text (slightly worse on BAliBASE refinement modes, not
+significant), no cap of 16 on `--maxiterate` (no input we tried
+refined past 16 iterations), a four-base DNA FFT signal (same alignments,
+1.6x slower), and two fixes in FFT anchor chaining and in the
+linear-memory aligner's cached gap profiles (no alignment changed).
+`docs/PLAN.md` ("Quality") has the history.
 
 ### Supported
 

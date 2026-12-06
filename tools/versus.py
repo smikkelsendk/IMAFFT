@@ -64,7 +64,7 @@ SIM = [
      [("FFT-NS-2", ""), ("FFT-NS-i (`--maxiterate 2`)", "--maxiterate 2"),
       ("PartTree", "--parttree"), ("PartTree + `--maxiterate 2`", "--parttree --maxiterate 2")], 10, 0),
     ("nt_long", "DNA, 1 x 31 kb + 15 fragments of 3-9 kb",
-     dict(nseq=16, len=31000, sub=0.05, indel=0.005, dna=True, frag="3000,9000"), [("FFT-NS-2", "")], 6, 6),
+     dict(nseq=16, len=31000, sub=0.05, indel=0.005, dna=True, frag="3000,9000"), [("FFT-NS-2", "")], 30, 6),
     ("aa_25000", "Protein, 25,000 seqs x 150",
      dict(nseq=25000, len=150, sub=0.02, indel=0.005), [("`--auto`", "--auto")], 3, 3),
 ]
@@ -91,7 +91,7 @@ def run(args):
         for mode, label in BALI:
             if not re.search(args.only, mode):
                 continue
-            for tag in TAGS:
+            for tag in args.tags.split(","):
                 qualbench.run(argparse.Namespace(tag=tag, suite="balibase", modes=mode, binary=bins[tag],
                                                  filter=".", max_seqs=0, thread=1, timeout=7200, j=args.j))
     if "sim" in parts:
@@ -99,7 +99,7 @@ def run(args):
             if not re.search(args.only, key):
                 continue
             for mlabel, margs in modes:
-                for tag in TAGS:
+                for tag in args.tags.split(","):
                     simbench.sim_main(sim_args(settings, sim_tag(tag, margs), bins[tag], margs, cases,
                                                jobs or args.j))
 
@@ -241,6 +241,7 @@ def main():
     r.add_argument("--imafft", default=qualbench.NEW)
     r.add_argument("--part", default="bali,sim")
     r.add_argument("--only", default=".")
+    r.add_argument("--tags", default="cm,im", help="which binaries to run (cm, im)")
     r.add_argument("-j", type=int, default=os.cpu_count())
     g = sub.add_parser("report")
     g.add_argument("--cmafft", default=os.path.join(ROOT, "build", "versus", "cm", "build", "cmafft"))

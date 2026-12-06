@@ -31,16 +31,6 @@ void halfmtx_free( hdist **m, int n )
  * characters shifts the ones after it, as upstream. */
 hdist **halfmtx_hat2_roundtrip( hdist **m, int n )
 {
-#ifndef CMAFFT_UPSTREAM_QUIRKS
-	{
-		/* the values themselves: upstream's text has 3 decimals, and a
-		 * value of 100 or more shifts every value read after it */
-		hdist **c = halfmtx_alloc( n );
-		int i, j;
-		for( i=0; i<n; i++ ) for( j=0; j<n-i; j++ ) c[i][j] = m[i][j];
-		return c;
-	}
-#endif
 	hdist **r = halfmtx_alloc( n );
 	size_t cap = 1024, len = 0, pos = 0;
 	char *text = malloc( cap ), buf[64];
@@ -75,21 +65,6 @@ hdist **halfmtx_hat2_roundtrip( hdist **m, int n )
 
 double **rectmtx_hat2_roundtrip( double **m, int norg, int nadd )
 {
-#ifndef CMAFFT_UPSTREAM_QUIRKS
-	{
-		/* the values themselves (see halfmtx_hat2_roundtrip) */
-		double **c = malloc( ( norg > 0 ? norg : 1 ) * sizeof( double * ) );
-		int i, j;
-		if( !c ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
-		for( i=0; i<norg; i++ )
-		{
-			c[i] = calloc( nadd > 0 ? nadd : 1, sizeof( double ) );
-			if( !c[i] ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
-			for( j=0; j<nadd; j++ ) c[i][j] = m[i][j];
-		}
-		return c;
-	}
-#endif
 	double **r = malloc( ( norg > 0 ? norg : 1 ) * sizeof( double * ) );
 	size_t cap = 1024, len = 0, pos = 0;
 	char *text = malloc( cap ), buf[64];

@@ -11,21 +11,25 @@ Please cite MAFFT for the algorithms.
 
 ## What differs from MAFFT 7.526 (and CMAFFT)
 
-Alignment quality on BAliBASE 3 is the same as MAFFT's within noise in
-every mode; the README's "Differences from MAFFT" lists each change.
+IMAFFT changes MAFFT's behaviour only where a benchmark shows a gain
+(docs/BENCHMARKS.md); everywhere else it gives MAFFT's alignments, apart
+from rare differences from its float distance matrices.
 
-- **Bug fixes and lifted limits:** `--parttree` with `--maxiterate N`
-  refines (BAliBASE SP 0.828 -> 0.853); `--maxiterate` is no longer capped
-  at 16; `--auto` keeps the full guide tree up to 50,000 sequences (MAFFT:
-  20,000); PartTree groups of 200 (MAFFT: 50); selenocysteine `U` and
-  pyrrolysine `O` are aligned instead of refused; exact distances between
-  stages instead of text round trips; fixes in FFT anchor chaining, the DNA
-  FFT signal and the long-sequence aligner.
+- **Better PartTree:** groups of 200 sequences (MAFFT: 50; BAliBASE SP
+  0.828 -> 0.829, 1000 simulated proteins 0.687 -> 0.704), and
+  `--parttree --maxiterate N` refines (refused by MAFFT; BAliBASE SP
+  0.854, FFT-NS-i's accuracy at a third of its time).
+- **Better `--auto` for 20,000-50,000 sequences:** the full guide tree
+  instead of the memory-saving one (SP 0.697 -> 0.710 on 25,000 simulated
+  proteins, 2.9x faster, 2.1 instead of 1.8 GiB).
+- **Faster:** 1.1-1.5x on FFT-NS-i and 1000-sequence inputs, 3.6x on
+  long DNA sequences (the linear-memory aligner only where the in-memory
+  one would not fit), half the memory for distance matrices.
+- **More input accepted:** selenocysteine `U` and pyrrolysine `O` are
+  aligned instead of refused.
 - **Stricter input:** malformed input that MAFFT silently accepts (digits
   or junk in sequences, text before the first title, bad option values,
   bad `--merge` tables or `--aamatrix` files) is refused with exit status 2.
-- **Faster:** bit-mask sum-of-pairs scoring, an inverted 6-mer index,
-  threaded guide tree, float distance matrices (half the memory).
 
 ## Downloads
 
