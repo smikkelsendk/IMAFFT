@@ -51,6 +51,8 @@ def corpus(stage):
         name, args = (x.strip() for x in raw.split("|", 1))
         if not keep.search(name):
             continue
+        if "<(" in args:   # shell process substitution: run_tests.sh only
+            continue
         words = args.split()
         private = "--treeout" in words or "--mapout" in words
         out = []

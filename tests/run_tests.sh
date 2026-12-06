@@ -41,6 +41,10 @@ if [ $generate = 1 ]; then outdir=$expdir; else outdir=$here/out; fi
 mkdir -p "$outdir"
 export D=$here/data CMD=$cmd OUTDIR=$outdir
 
+# a native Windows program cannot open the /dev/fd/N path of <(...):
+# skip the pipe cases there
+case $(uname -s) in MINGW*|MSYS*|CYGWIN*) nopipe=1 ;; *) nopipe=0 ;; esac
+
 # seconds with a fraction where date has %N (not BSD/macOS date)
 now() {
 	local t
@@ -77,8 +81,8 @@ export -f run_case
 
 grep -vE '^[[:space:]]*(#|$)' "$here/cases.txt" |
 	sed -E 's/^[[:space:]]*([^ |]+)[[:space:]]*\|[[:space:]]*(.*)$/\1'"$(printf '\t')"'\2/' |
-	awk -F'\t' -v f="$filter" -v g=$generate -v up=$([ "$expdir" = "$here/expected" ] && echo 1 || echo 0) \
-	    '$1 ~ f && !( g && up && $1 ~ /^strict_/ )' >"$outdir/.cases"
+	awk -F'\t' -v f="$filter" -v g=$generate -v up=$([ "$expdir" = "$here/expected" ] && echo 1 || echo 0) -v nopipe=$nopipe \
+	    '$1 ~ f && !( g && up && $1 ~ /^strict_/ ) && !( nopipe && index( $2, "<(" ) )' >"$outdir/.cases"
 
 ncase=$(wc -l <"$outdir/.cases")
 echo "running $ncase cases with $cmd ($jobs parallel)"
