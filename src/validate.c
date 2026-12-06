@@ -237,7 +237,7 @@ static char *slurp( const char *path, size_t *len )
 	return buf;
 }
 
-void validate_merge_table( const char *path )
+char *validate_merge_table( const char *path )
 {
 	size_t len, i = 0;
 	char *buf = slurp( path, &len );
@@ -245,7 +245,7 @@ void validate_merge_table( const char *path )
 
 	while( i < len )
 	{
-		size_t e = i, k;
+		size_t e = i, k, p;
 		int nnum = 0;
 		while( e < len && buf[e] != '\n' ) e++;
 		lineno++;
@@ -258,20 +258,25 @@ void validate_merge_table( const char *path )
 			if( buf[k] == '#' ) break;
 			while( t < e && buf[t] != ' ' && buf[t] != '\t' && buf[t] != '#' ) t++;
 			showline( buf + k, t - k, tok );
+			/* leading zeros are fine ("01" is 1, as atoi reads it);
+			 * the value must be non-zero and fit an int */
 			m = k + ( buf[k] == '-' );
-			if( m == t || buf[m] == '0' || t - m > 9 )
+			if( m == t )
 				reject( "%s, line %d: \"%s\" is not a sequence number (1, 2, 3, ...; negative keeps all-gap columns)", path, lineno, tok );
-			for( ; m<t; m++ )
-				if( !isdigit( (unsigned char)buf[m] ) )
+			for( p=m; p<t; p++ )
+				if( !isdigit( (unsigned char)buf[p] ) )
 					reject( "%s, line %d: \"%s\" is not a sequence number (1, 2, 3, ...; negative keeps all-gap columns)", path, lineno, tok );
+			while( m < t && buf[m] == '0' ) m++;
+			if( m == t || t - m > 9 )
+				reject( "%s, line %d: \"%s\" is not a sequence number (1, 2, 3, ...; negative keeps all-gap columns)", path, lineno, tok );
 			nnum++;
 			k = t;
 		}
 		if( nnum ) ngroups++;
 		i = e + 1;
 	}
-	free( buf );
 	if( !ngroups ) reject( "%s: no groups (one line of sequence numbers per sub-alignment)", path );
+	return buf;
 }
 
 /* ---- --aamatrix ------------------------------------------------------ */

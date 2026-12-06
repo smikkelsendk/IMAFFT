@@ -134,6 +134,11 @@ merge_linsi_p         | --merge $D/merge_p.tab --localpair --maxiterate 1000 $D/
 merge_ginsi_preserve_p | --merge $D/merge_p_preserve.tab --globalpair --maxiterate 1000 $D/merge_p.fa
 merge_preserve_p      | --merge $D/merge_p_preserve.tab --clustalout $D/merge_p.fa
 merge_auto_d          | --merge $D/merge_d.tab --auto $D/merge_d.fa
+
+# --- the --add file and the --merge table from a pipe (read only once) ----
+pipe_add_p            | --add <(cat $D/add_new.fa) $D/add_base.aln
+pipe_merge_p          | --merge <(cat $D/merge_p.tab) $D/merge_p.fa
+merge_zeros_p         | --merge $D/merge_p_zeros.tab $D/merge_p.fa
 merge_retree1_d       | --merge $D/merge_d.tab --retree 1 --reorder $D/merge_d.fa
 add_large_p           | --large --add $D/add_new.fa $D/add_base.aln
 add_memsavetree_keeplen_p | --memsavetree --add $D/add_new.fa --keeplength --retree 1 $D/add_base.aln

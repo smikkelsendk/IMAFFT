@@ -43,8 +43,10 @@ int validate_fasta( const char *buf, size_t len, const char *what, int flags );
 
 /* --merge table: blank lines and lines starting with '#' are skipped;
  * every other line holds sequence numbers (non-zero integers, a negative
- * one keeps all-gap columns), optionally followed by a '#' comment. */
-void validate_merge_table( const char *path );
+ * one keeps all-gap columns), optionally followed by a '#' comment.
+ * Returns the table's text (CR turned into LF), for merge_table_read: the
+ * file is read only once, so it can be a pipe. */
+char *validate_merge_table( const char *path );
 
 /* --aamatrix text (after read_aamtx: CR -> LF, no empty lines): a header
  * whose first 20 letters are the 20 amino acids, 20 rows of numbers

@@ -161,6 +161,7 @@ typedef struct {
 	int nadd;
 	const char *addfile;    /* --add* */
 	const char *mergetable; /* --merge FILE (-H 0 for disttbfast, tbfast, dvtditr, setdirection) */
+	char *mergetext;        /* its text, read once while checking it */
 	merge_table merge;      /* the table, read once the input is known */
 	int fragment;           /* 0 --add, 1 --addfragments, -1 --addfull, -2 --addlong */
 	int addprofile;         /* --addprofile: addarg0="-I" (no -K) */
@@ -481,7 +482,8 @@ static void parse_options( options *o, int argc, char **argv )
 		else if( !strcmp( a, "--merge" ) )
 		{
 			o->mergetable = NEXTARG;
-			validate_merge_table( o->mergetable );
+			free( o->mergetext );
+			o->mergetext = validate_merge_table( o->mergetable );
 		}
 		else if( !strcmp( a, "--unalignlevel" ) ) { o->unalignlevel = validate_number( a, NEXTARG, -HUGE_VAL, HUGE_VAL, 0 );   /* range checked below */ o->unalignspecified = 1; }
 		else if( !strcmp( a, "--allowshift" ) ) o->allowshift = 1;
@@ -669,9 +671,15 @@ static void settle_options( options *o, const char *input, size_t len, int nseq 
 		/* --maxiterate 1: the script runs dvtditr on splittbfast's output
 		 * without a hat2 file, which fails */
 		if( o->iterate == 1 ) die( "cmafft: --maxiterate 1 with --(dp)parttree fails (as upstream)" );
-#endif
+#else
 		/* otherwise: the PartTree alignment is refined as in FFT-NS-i
-		 * (distances from the alignment) */
+		 * (distances from the alignment).  That needs all pairs of the
+		 * aligned rows (2 n^2 bytes), which PartTree exists to avoid; the
+		 * limit above stops --maxiterate > 1, this stops 1 (and --auto,
+		 * which picks PartTree from 200000 sequences). */
+		if( nseq > 60000 && o->iterate > 0 )
+			die( "Too many sequences to perform iterative refinement!\nPlease use a progressive method." );
+#endif
 		/* outorder="input"; splittbfast writes the order itself ($partorderopt) */
 		o->partreorder = o->outorder_aligned;
 		o->outorder_aligned = 0;
@@ -775,11 +783,13 @@ static char *read_input( const char *path, size_t *len )
 	return buf;
 }
 
-/* cat "$addfile" | tr "\r" "\n" | grep -v "^$", appended to the input */
-static void append_addfile( const char *path, char **input, size_t *len, int *nadd )
+/* cat "$addfile" | tr "\r" "\n" | grep -v "^$", appended to the input.
+ * Takes the text read_input gave (and frees it): the file is read only
+ * once, so a pipe (--add <(...)) works. */
+static void append_addfile( char *add, size_t alen, char **input, size_t *len, int *nadd )
 {
-	size_t alen, i, j, start;
-	char *add = read_input( path, &alen ), *buf;
+	size_t i, j, start;
+	char *buf;
 	int bol = 1;
 
 	buf = xmalloc( *len + alen + 2 );
@@ -1743,6 +1753,22 @@ static void close_output( FILE *fp, const char *what )
 	if( fp != stdout && fclose( fp ) ) die( "cmafft: error writing %s", what );
 }
 
+/* The .tree and .map files are extras next to the alignment, which is
+ * already written: upstream copies them with cp and still exits 0 when
+ * that fails, so a failure here is a warning, not an error. */
+static void write_extra( const char *path, const char *text )
+{
+	FILE *fp = fopen( path, "wb" );
+	int bad = !fp;
+	if( fp )
+	{
+		fputs( text, fp );
+		bad = fflush( fp ) || ferror( fp );
+		bad = fclose( fp ) || bad;
+	}
+	if( bad ) fprintf( error_stream ? error_stream : stderr, "cmafft: warning: cannot write %s\n", path );
+}
+
 int main( int argc, char **argv )
 {
 	options o;
@@ -1786,8 +1812,7 @@ int main( int argc, char **argv )
 		char *add = read_input( o.addfile, &alen );
 		check_format( add, alen );
 		validate_fasta( add, alen, o.addfile, ( o.anysymbol ? VF_ANYSYMBOL : 0 ) | ( o.addprofile ? VF_ALIGNED : 0 ) );
-		free( add );
-		append_addfile( o.addfile, &input, &inlen, &o.nadd );
+		append_addfile( add, alen, &input, &inlen, &o.nadd );
 		if( o.nadd == 0 ) die( "Check %s", o.addfile );
 	}
 	nseq = count_titles( input, inlen );
@@ -1798,7 +1823,7 @@ int main( int argc, char **argv )
 		if( o.nadd > 0 ) die( "Impossible" );
 		/* the stages stop at "Only 1 sequence found" before reading the
 		 * table; setdirection (--adjustdirection) reads it regardless */
-		if( ( nseq >= 2 || o.adjustdirection ) && merge_table_read( o.mergetable, nseq, &o.merge ) ) exit( 1 );
+		if( ( nseq >= 2 || o.adjustdirection ) && merge_table_read( o.mergetext, nseq, &o.merge ) ) exit( 1 );
 		if( nseq >= 2 || o.adjustdirection ) check_merge_groups( &o.merge, input, inlen, o.mergetable );
 	}
 
@@ -2043,11 +2068,8 @@ output:
 	if( o.treeout && newick && o.infile[0] != '-' )
 	{
 		char *path = xmalloc( strlen( o.infile ) + 6 );
-		FILE *tf;
 		sprintf( path, "%s.tree", o.infile );
-		if( !( tf = fopen( path, "wb" ) ) ) die( "cmafft: cannot write %s", path );
-		fputs( newick, tf );
-		close_output( tf, path );
+		write_extra( path, newick );
 		free( path );
 	}
 	free( newick );
@@ -2058,19 +2080,13 @@ output:
 	{
 		const char *dest = o.mapoutfile;
 		char *path = NULL;
-		FILE *mf;
 		if( !dest )
 		{
 			path = xmalloc( strlen( o.addfile ) + 5 );
 			sprintf( path, "%s.map", o.addfile );
 			dest = path;
 		}
-		if( dest[0] != '-' )
-		{
-			if( !( mf = fopen( dest, "wb" ) ) ) die( "cmafft: cannot write %s", dest );
-			fputs( deletemap, mf );
-			close_output( mf, dest );
-		}
+		if( dest[0] != '-' ) write_extra( dest, deletemap );
 		free( path );
 	}
 	free( deletemap );

@@ -40,27 +40,14 @@ static int parse_line( char *s, int *out )
 	return v;
 }
 
-int merge_table_read( const char *path, int nseq, merge_table *t )
+int merge_table_read( const char *text, int nseq, merge_table *t )
 {
-	FILE *fp = fopen( path, "rb" );
-	char *buf, *line, *end;
-	size_t cap = 1 << 16, n = 0, r;
+	size_t n = strlen( text ), r;
+	char *buf = xcalloc( n + 2, 1 ), *line, *end;
 	int *seen, ng = 0;
 
 	memset( t, 0, sizeof *t );
-	if( !fp ) { fprintf( stderr, "Cannot open %s\n", path ); return -1; }
-	buf = xcalloc( cap + 2, 1 );
-	while( ( r = fread( buf + n, 1, cap - n, fp ) ) > 0 )
-	{
-		n += r;
-		if( n == cap )
-		{
-			cap *= 2;
-			buf = realloc( buf, cap + 2 );
-			if( !buf ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
-		}
-	}
-	fclose( fp );
+	memcpy( buf, text, n );
 	/* tr "\r" "\n" | grep -v "^$": every line ends with '\n' */
 	for( r=0; r<n; r++ ) if( buf[r] == '\r' ) buf[r] = '\n';
 	buf[n++] = '\n';

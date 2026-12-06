@@ -25,8 +25,9 @@ typedef struct {
  * line end, empty lines, lines starting with '#' and lines whose first
  * number is 0 (or not a number) are skipped, '#' ends a line, tabs are
  * spaces.  Each sequence number must be in 1..nseq and appear once.
- * Returns 0, or -1 after printing MAFFT's message. */
-int merge_table_read( const char *path, int nseq, merge_table *t );
+ * text is the whole table as read once by validate_merge_table (so a
+ * pipe works).  Returns 0, or -1 after printing MAFFT's message. */
+int merge_table_read( const char *text, int nseq, merge_table *t );
 void merge_table_free( merge_table *t );
 
 /* After the guide tree: each sub-MSA must be aligned (equal row lengths)

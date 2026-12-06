@@ -133,6 +133,26 @@ static void pool_free( struct rowpool *p )
 	free( p->row );
 }
 
+/* After a call: keep the pools for the next merge only while they are
+ * small.  Each thread has its own; without a cap every worker would keep
+ * the rows of the largest merge it has seen until the end of the run. */
+#define POOL_KEEP_BYTES ( (size_t)64 << 20 )
+static void pool_trim( struct fft_state *f )
+{
+	struct rowpool *p[6];
+	size_t total = 0;
+	int i;
+	p[0] = &f->pres1; p[1] = &f->pres2; p[2] = &f->ptmp1;
+	p[3] = &f->ptmp2; p[4] = &f->pseq1; p[5] = &f->pseq2;
+	for( i=0; i<6; i++ ) total += (size_t)p[i]->nrows * (size_t)p[i]->cap;
+	if( total <= POOL_KEEP_BYTES ) return;
+	for( i=0; i<6; i++ )
+	{
+		pool_free( p[i] );
+		p[i]->row = NULL; p[i]->nrows = 0; p[i]->cap = 0;
+	}
+}
+
 /* row = src, and zeros up to row[nlen] (the calloc'd buffer upstream) */
 static void copy_signal_row( char *row, const char *src, int nlen )
 {
@@ -987,6 +1007,7 @@ double dp_falign( dp_workspace *ws, const scoring *sc, const dp_fft_args *fa,
 
 	free( sgap1 ); free( egap1 ); free( sgap2 ); free( egap2 );
 	free( tmpptr1 ); free( tmpptr2 );
+	pool_trim( f );
 	return totalscore;
 }
 
@@ -1250,6 +1271,7 @@ double dp_falign_long( dp_workspace *ws, const scoring *sc, const dp_fft_args *f
 
 	free( sgap1 ); free( egap1 ); free( sgap2 ); free( egap2 );
 	free( tmpptr1 ); free( tmpptr2 );
+	pool_trim( f );
 	return totalscore;
 }
 

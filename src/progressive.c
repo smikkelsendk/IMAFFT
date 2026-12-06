@@ -313,6 +313,10 @@ static int merge_step( void *vctx, int tid, int l )
 		}
 		memsave = c->memsave;
 #else
+		/* per merge: a child's cached profile may come from the other
+		 * aligner.  Both build it alike (nalphabets+3 rows of alen+1,
+		 * gap rows stored as 1 - frequency), as upstream's A__align and
+		 * MSalignmm do; tests/unit/diff_profile (kern 2) mixes them. */
 		memsave = !o->nevermemsave && needs_memsave( len1, len2 );
 #endif
 	}
