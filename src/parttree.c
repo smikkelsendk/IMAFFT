@@ -42,14 +42,14 @@
 static void *xcalloc( size_t n, size_t sz )
 {
 	void *p = calloc( n ? n : 1, sz ? sz : 1 );
-	if( !p ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+	if( !p ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 	return p;
 }
 
 static void *xrealloc( void *p, size_t sz )
 {
 	p = realloc( p, sz ? sz : 1 );
-	if( !p ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+	if( !p ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 	return p;
 }
 

@@ -1,34 +1,38 @@
-# CMAFFT
+# IMAFFT
 
-A drop-in replacement for the [MAFFT](https://mafft.cbrc.jp/alignment/software/)
-multiple sequence aligner (version 7.526): the same command-line options and
-the same algorithms, as a single C program, with a few of MAFFT's bugs fixed
-where they cost alignment quality (see [Differences from
-MAFFT](#differences-from-mafft)). A compatibility build gives MAFFT's output
-byte for byte. The command is `cmafft`.
+**Iterative Multiple Alignment with Fast Fourier Transform**: a fast
+multiple sequence aligner in a single C binary, with FFT-based progressive
+and iterative alignment, deterministic multithreading and a native Windows
+build. The command is `imafft`.
 
-CMAFFT is an independent port. It is not an official MAFFT release and is not
-endorsed by MAFFT's author; please cite MAFFT (Katoh & Standley 2013, *Mol.
-Biol. Evol.* 30:772-780) for the algorithms.
+IMAFFT is derived from MAFFT 7.526 (Katoh & Standley 2013, *Mol. Biol.
+Evol.* 30:772-780) and accepts MAFFT's command-line options, but it is
+**not byte-compatible** with MAFFT: several upstream bugs and limits are
+fixed where they cost alignment quality (see [Differences from
+MAFFT](#differences-from-mafft)). It is an independent project, not an
+official MAFFT release and not endorsed by MAFFT's author. For output
+identical to MAFFT's, use [CMAFFT](https://github.com/smikkelsendk/CMAFFT),
+the exact port IMAFFT grew out of. Please cite MAFFT for the algorithms.
 
 ## Why
 
 - **One executable.** MAFFT is a shell script driving about a dozen helper
-  programs that talk through temporary files. CMAFFT is one binary with no
+  programs that talk through temporary files. IMAFFT is one binary with no
   script, no helpers, no temp files and no installation step: copy it and run.
-- **Native Windows build.** A static `cmafft.exe` that runs from `cmd` or
+- **Native Windows build.** A static `imafft.exe` that runs from `cmd` or
   PowerShell: no Cygwin, MSYS2 or WSL needed.
-- **MAFFT's results, minus some of its bugs.** CMAFFT started as an exact
-  port: built as `cmafft-compat`, its output is identical, byte for byte, to
-  MAFFT 7.526 on Linux (checked on the BAliBASE 3 benchmark in 7 modes and on
-  tens of thousands of random cases; see [Testing](#testing)). The release
-  build fixes the upstream bugs that change alignments, keeping each fix only
-  if alignment quality on the benchmarks does not drop. Both give the same
-  output on every platform CMAFFT builds on.
+- **MAFFT's algorithms, minus some of its bugs.** The code started as an
+  exact port (CMAFFT): built with upstream's behaviour (`imafft-quirks`, a
+  test build), its output is still identical, byte for byte, to MAFFT 7.526
+  on Linux (checked on the BAliBASE 3 benchmark in 7 modes and on tens of
+  thousands of random cases; see [Testing](#testing)). `imafft` fixes the
+  upstream bugs and limits that change alignments, keeping each fix only if
+  alignment quality on the benchmarks does not drop. The output is the same
+  on every platform IMAFFT builds on.
 - **Stricter about bad input.** MAFFT quietly drops what it cannot read
   (digits in sequences, text before the first title, junk in a `--merge`
   table or an option value) and aligns the rest, sometimes exiting 0 with
-  no output at all. CMAFFT stops with a message instead; see
+  no output at all. IMAFFT stops with a message instead; see
   [Input checks](#input-checks).
 - **Faster, and deterministic with threads.** With `--thread N` the expensive
   stages run in parallel and the output is still identical to the
@@ -38,11 +42,15 @@ Biol. Evol.* 30:772-780) for the algorithms.
 ## Performance
 
 Wall time on an Intel i9-13900K, compared with MAFFT 7.526 run the default
-way (single-threaded), measured with v7.526-1 (outputs identical to MAFFT's).
+way (single-threaded). Measured with CMAFFT v7.526-1, the MAFFT-identical
+code IMAFFT started from; IMAFFT has had further speed work since (e.g.
+FFT-NS-2 on the HomFam family aat: 453 s -> 130 s on one thread). Where IMAFFT
+deliberately does more work, such as `--auto` keeping the full guide tree
+for 20,000-50,000 sequences, it can be slower than these figures.
 
 BAliBASE 3, the 24 inputs with at least 80 sequences, total time:
 
-| mode | MAFFT | CMAFFT, 1 thread | CMAFFT, 16 threads |
+| mode | MAFFT | 1 thread | 16 threads |
 |---|---|---|---|
 | `--auto` (L-INS-i here) | 146.5 s | 92.2 s (1.6x) | 21.7 s (6.8x) |
 | FFT-NS-2 (default) | 8.7 s | 2.5 s (3.5x) | 1.5 s (5.7x) |
@@ -54,7 +62,7 @@ BAliBASE 3, the 24 inputs with at least 80 sequences, total time:
 
 Larger inputs (HomFam families and others):
 
-| input | MAFFT | CMAFFT, 1 thread | CMAFFT, 16 threads |
+| input | MAFFT | 1 thread | 16 threads |
 |---|---|---|---|
 | FFT-NS-2, 9 HomFam families (93-13,277 sequences) | 77.6 s | 40.5 s (1.9x) | 6.4 s (12x) |
 | `--auto`, HomFam rrm (27,610 sequences) | 225 s | 92 s (2.4x) | 12 s (19x) |
@@ -72,12 +80,12 @@ uses at most 8 threads (4 for L/G/E-INS-i and long alignments) unless
 
 Prebuilt binaries for Linux (x86-64, arm64), macOS (Apple Silicon, Intel) and
 Windows (x86-64) are attached to the
-[releases](https://github.com/smikkelsendk/CMAFFT/releases).
+[releases](https://github.com/smikkelsendk/IMAFFT/releases).
 
 Building needs only a C99 compiler and pthreads:
 
 ```sh
-make                 # -> build/cmafft (build/cmafft.exe on Windows)
+make                 # -> build/imafft (build/imafft.exe on Windows)
 ```
 
 - **Linux** (x86-64 or ARM): `make`.
@@ -86,7 +94,7 @@ make                 # -> build/cmafft (build/cmafft.exe on Windows)
   alignments when optimised (correct at `-O0`; Apple clang 16 is fine; the
   cause is not pinned down yet).
 - **Windows**: MSYS2, UCRT64 shell: `pacman -S make mingw-w64-ucrt-x86_64-gcc`,
-  then `make` (a static `cmafft.exe`). Or cross-compile on Linux with
+  then `make` (a static `imafft.exe`). Or cross-compile on Linux with
   `make windows` (MinGW-w64 UCRT toolchain, e.g. Fedora's `ucrt64-gcc`).
 
 Keep `-ffp-contract=off` (set in the Makefile) when changing flags: fused
@@ -95,20 +103,20 @@ the alignments.
 
 ## Usage
 
-Use it like `mafft`:
+The options are MAFFT's:
 
 ```sh
-cmafft input.fa > aligned.fa                          # FFT-NS-2
-cmafft --auto --thread 16 input.fa > aligned.fa
-cmafft --localpair --maxiterate 1000 input.fa > out   # L-INS-i
-cmafft --add new.fa --keeplength existing.aln > out
-cmafft --help
+imafft input.fa > aligned.fa                          # FFT-NS-2
+imafft --auto --thread 16 input.fa > aligned.fa
+imafft --localpair --maxiterate 1000 input.fa > out   # L-INS-i
+imafft --add new.fa --keeplength existing.aln > out
+imafft --help
 ```
 
 MAFFT's shortcut commands are not separate programs; use the options they
 stand for:
 
-| MAFFT | CMAFFT |
+| MAFFT | IMAFFT |
 |---|---|
 | `linsi` | `--localpair --maxiterate 1000` |
 | `ginsi` | `--globalpair --maxiterate 1000` |
@@ -117,15 +125,15 @@ stand for:
 | `fftns` | (no options) |
 | `nwns` / `nwnsi` | `--nofft` / `--nofft --maxiterate 2` |
 
-`--thread -1` uses all cores; without `--thread`, CMAFFT runs on one thread,
+`--thread -1` uses all cores; without `--thread`, IMAFFT runs on one thread,
 as MAFFT does. A larger `--thread` count than the machine has cores is
 lowered to the core count.
 
 ### Input checks
 
-Where MAFFT accepts malformed input without a word, CMAFFT refuses it with
-`cmafft: <file>: <reason>` and **exit status 2** (status 1 stays for the
-errors MAFFT itself reports). CMAFFT refuses:
+Where MAFFT accepts malformed input without a word, IMAFFT refuses it with
+`imafft: <file>: <reason>` and **exit status 2** (status 1 stays for the
+errors MAFFT itself reports). IMAFFT refuses:
 
 - an input with no sequences, or non-blank text before the first `>` line;
 - a sequence with no characters, or (outside an existing alignment for
@@ -135,7 +143,7 @@ errors MAFFT itself reports). CMAFFT refuses:
 - option values that are not numbers (`--op 1.5x`, `--ep abc`), negative
   `--op`/`--ep`/`--opdist`, `--mixedlinkage` outside 0..1, a zero
   `--partsize`/`--groupsize`/`--namelength`, `--linelength` below -1;
-- a `--merge` table line that is not sequence numbers (`3,4`, `foo`), a
+- a `--merge` table line that is not sequence numbers (`3,4`, `foo`, `0`), a
   table with no groups, a sub-alignment whose rows have different lengths,
   and a sub-alignment that is not one branch of the guide tree (MAFFT
   exits 0 with no output in the last two cases);
@@ -145,12 +153,13 @@ errors MAFFT itself reports). CMAFFT refuses:
 
 Duplicate sequence names only give a warning. `--quiet` hides progress
 messages but, unlike MAFFT's, still shows the error when a run fails. A
-failed write (disk full, unwritable `--out`, `.tree` or `.map` file) ends
-with status 1.
+failed write of the alignment (disk full, unwritable `--out`) ends with
+status 1; a `.tree` or `.map` file that cannot be written gives a warning,
+and the status stays 0 (as with MAFFT).
 
 ### Differences from MAFFT
 
-Besides the input checks above, the release build departs from MAFFT 7.526
+Besides the input checks above, IMAFFT departs from MAFFT 7.526
 where MAFFT's behaviour is a bug or an arbitrary limit:
 
 - **Selenocysteine (`U`) and pyrrolysine (`O`)** in proteins are scored as
@@ -189,9 +198,10 @@ where MAFFT's behaviour is a bug or an arbitrary limit:
 
 On BAliBASE 3 every mode scores the same as MAFFT within noise (the largest
 change: FFT-NS-i SP -0.0003, 13 cases better and 15 worse); `docs/PLAN.md`
-("Quality") has the numbers. `make build/cmafft-compat` builds the same sources with
-`-DCMAFFT_UPSTREAM_QUIRKS`, which keeps MAFFT's behaviour in all of these
-(not the input checks).
+("Quality") has the numbers. `make build/imafft-quirks` builds the same
+sources with `-DCMAFFT_UPSTREAM_QUIRKS`, which keeps MAFFT's behaviour in
+all of these (not the input checks); it exists for testing (below) and is
+not released.
 
 ### Supported
 
@@ -206,7 +216,7 @@ sequences (`--add`, `--addfragments`, `--addlong`, `--addfull`,
 
 ### Not supported
 
-CMAFFT refuses these with an error rather than guessing:
+IMAFFT refuses these with an error rather than guessing:
 `--seed`, `--fastaparttree`, `--memsave`, `--text`, `--weighti`,
 `--addtotop`/`--addtoroot`, `--compactmapout`, `--10merpair` with fragments,
 `--large` with the pair options or `--parttree`, `--treeout` with
@@ -216,17 +226,17 @@ ASH/BLAST/FASTA/LAST-based options.
 
 ## Testing
 
-Upstream MAFFT 7.526 is the oracle for `build/cmafft-compat`: the tests
+Upstream MAFFT 7.526 is the oracle for `build/imafft-quirks`: the tests
 compare its output with MAFFT's, byte for byte, except the `strict_*` corpus
 cases, which check that bad input is refused (status 2, no output). The
 random comparisons count such refusals as `REJECT`, not as differences.
-Since the compat build differs from the release build only in the departures
-above, this checks all the code the two share. The release build is checked
-against its own recorded outputs, and with threads against itself.
+Since the quirks build differs from `imafft` only in the departures above,
+this checks all the code the two share. `imafft` itself is checked against
+its own recorded outputs, and with threads against itself.
 
 ```sh
-make test            # cmafft-compat: 161 corpus cases against tests/expected/
-make selftest        # cmafft: the same cases against tests/expected-cmafft/
+make test            # imafft-quirks: 164 corpus cases against tests/expected/
+make selftest        # imafft: the same cases against tests/expected-imafft/
 ```
 
 That needs nothing else. The deeper tests need the upstream sources and
@@ -237,7 +247,7 @@ git clone https://gitlab.com/sysimm/mafft.git mafft-upstream
 make -C mafft-upstream/core PREFIX=$PWD/ref install       # ref/bin/mafft
 make quick           # corpus + cached fixed-seed random cases (~20 s)
 make check           # + differential unit tests + random comparisons of every option set
-make threadcheck     # cmafft --thread 4 against cmafft --thread 0 on random cases
+make threadcheck     # imafft --thread 4 against imafft --thread 0 on random cases
 python3 -I tools/realbench.py fetch && make realcheck     # BAliBASE 3 x 7 modes
 make gate            # check + realcheck
 ```
@@ -251,8 +261,8 @@ known true alignment).
 
 ### Other platforms
 
-The output should be the same everywhere (`cmafft-compat`: MAFFT's on
-Linux): CMAFFT carries its own copies of glibc's `qsort` order and `rand()`. (MAFFT itself built on macOS
+The output should be the same everywhere (`imafft-quirks`: MAFFT's on
+Linux): IMAFFT carries its own copies of glibc's `qsort` order and `rand()`. (MAFFT itself built on macOS
 or Windows can give different results, because those C libraries sort ties
 differently.) CI builds and runs the corpus on Linux
 x86-64/arm64, macOS (Apple Silicon) and Windows, both builds.
@@ -260,20 +270,23 @@ x86-64/arm64, macOS (Apple Silicon) and Windows, both builds.
 To check another machine without upstream there:
 
 ```sh
-make bundles   # build/cmafft-windows-x86_64.zip: cmafft.exe + run_tests.bat
-               # build/cmafft-macos.tar.gz: source + build.sh + run_tests.sh
+make bundles   # build/imafft-windows-x86_64.zip: imafft.exe + run_tests.bat
+               # build/imafft-macos.tar.gz: source + build.sh + run_tests.sh
 ```
 
 Each holds about 2500 cases (the corpus plus random cases, some with
-`--thread 4`) with MAFFT's expected outputs, and builds the compat binary;
+`--thread 4`) with MAFFT's expected outputs, and builds the quirks binary;
 unpack, run `run_tests.bat`
 or `./build.sh && ./run_tests.sh`, and look for `ALL IDENTICAL`.
 `tools/portcheck.sh` does the same from a checkout.
 
-Design notes and the porting log are in [docs/PLAN.md](docs/PLAN.md).
+Design notes and the porting log are in [docs/PLAN.md](docs/PLAN.md) (written
+while the code was CMAFFT; it keeps that name, and internal identifiers
+such as `CMAFFT_UPSTREAM_QUIRKS` keep it too, so fixes can move between the
+two repositories).
 
 ## License
 
-BSD 3-Clause; see [LICENSE](LICENSE). CMAFFT is derived from MAFFT,
+BSD 3-Clause; see [LICENSE](LICENSE). IMAFFT is derived from MAFFT,
 Copyright (c) 2009 Kazutaka Katoh, distributed under the BSD license
 included in the same file.

@@ -29,7 +29,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ------------------------------------------------------------------------
 
-CMAFFT is a port of MAFFT 7.526 (https://mafft.cbrc.jp/alignment/software/),
+IMAFFT is derived from MAFFT 7.526 (https://mafft.cbrc.jp/alignment/software/),
 whose code is distributed under the following license:
 
 The codes in the './core' directory is distributed with 

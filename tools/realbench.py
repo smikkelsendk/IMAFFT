@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Real-data harness: upstream MAFFT vs cmafft on BAliBASE 3 and HomFam.
+"""Real-data harness: upstream MAFFT vs imafft on BAliBASE 3 and HomFam.
 
   python3 -I tools/realbench.py fetch
   python3 -I tools/realbench.py run [--suite balibase|homfam] [--modes M,..]
@@ -13,12 +13,12 @@ A HomFam input is the family's reference sequences, without gaps,
 followed by its test sequences.
 
 `run` aligns every input in every mode with upstream (`ref/bin/mafft
---thread 0`) and with cmafft for each thread count in --threads, checks
-that every cmafft output equals upstream byte for byte (stdout and exit
+--thread 0`) and with imafft for each thread count in --threads, checks
+that every imafft output equals upstream byte for byte (stdout and exit
 status) and prints wall time and peak memory (max RSS over the process
 and its children).  Upstream results are cached in bench/out/ref/ (keyed
 on the input's contents and the mode's arguments), so a rerun after a
-cmafft change only runs cmafft.  Each run appends a TSV to bench/results/.
+imafft change only runs imafft.  Each run appends a TSV to bench/results/.
 
 Timings are only meaningful with -j 1 and an otherwise idle machine; use
 -j > 1 (and --no-time) for identity checks such as `make realcheck`.
@@ -42,7 +42,7 @@ import zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BENCH = os.path.join(ROOT, "bench")
 REF = os.path.join(ROOT, "ref", "bin", "mafft")
-NEW = os.environ.get("CMAFFT", os.path.join(ROOT, "build", "cmafft"))
+NEW = os.environ.get("IMAFFT", os.path.join(ROOT, "build", "imafft"))
 
 BALIBASE_URL = "https://www.lbgi.fr/balibase/BalibaseDownload/BAliBASE_R1-5.tar.gz"
 HOMFAM_URL = "https://zenodo.org/api/records/3899933/files/HOMFAM_CLE.zip/content"
@@ -327,7 +327,7 @@ def main():
     r = sub.add_parser("run")
     r.add_argument("--suite", choices=["balibase", "homfam"], default="balibase")
     r.add_argument("--modes", default=",".join(MODES))
-    r.add_argument("--threads", default="0,16", help="cmafft thread counts (comma separated)")
+    r.add_argument("--threads", default="0,16", help="imafft thread counts (comma separated)")
     r.add_argument("--filter", help="regex on the case name")
     r.add_argument("--min-seqs", type=int, default=0)
     r.add_argument("--max-seqs", type=int, default=0)

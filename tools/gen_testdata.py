@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the deterministic test corpus for cmafft.
+"""Generate the deterministic test corpus for imafft.
 
 Sequences are simulated by evolving a random root sequence down a random
 binary tree with substitutions and indels.  Everything is seeded, so running

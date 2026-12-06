@@ -22,14 +22,14 @@
 static void *xmalloc( size_t n )
 {
 	void *p = malloc( n ? n : 1 );
-	if( !p ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+	if( !p ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 	return p;
 }
 
 static void *xcalloc( size_t n, size_t sz )
 {
 	void *p = calloc( n ? n : 1, sz );
-	if( !p ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+	if( !p ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 	return p;
 }
 
@@ -493,7 +493,7 @@ double dp_align11( dp_workspace *ws, const scoring *sc, double dyn[26][26],
 						*ijppt = warpbase + warpn;
 						warpis = realloc( warpis, sizeof( int ) * ( warpn+1 ) );
 						warpjs = realloc( warpjs, sizeof( int ) * ( warpn+1 ) );
-						if( !warpis || !warpjs ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+						if( !warpis || !warpjs ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 						warpis[warpn] = prevwarpi[j-1];
 						warpjs[warpn] = prevwarpj[j-1];
 						warpn++;
@@ -1713,7 +1713,7 @@ double dp_align_profile( dp_workspace *ws, const scoring *sc, const dp_profile_a
 						*ijppt = warpbase + warpn;
 						warpis = realloc( warpis, sizeof( int ) * ( warpn+1 ) );
 						warpjs = realloc( warpjs, sizeof( int ) * ( warpn+1 ) );
-						if( !warpis || !warpjs ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+						if( !warpis || !warpjs ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 						warpis[warpn] = prevwarpi[j-1];
 						warpjs[warpn] = prevwarpj[j-1];
 						warpn++;
@@ -2008,7 +2008,7 @@ static void various_init( various_ws *v, const scoring *sc, const dp_various *d,
                           int icyc, int jcyc, int lgth1, int lgth2 )
 {
 	int c, i, j;
-	if( d->nclass > 11 ) { fprintf( stderr, "cmafft: too many distance classes\n" ); exit( 1 ); }
+	if( d->nclass > 11 ) { fprintf( stderr, "imafft: too many distance classes\n" ); exit( 1 ); }
 	v->lgth1 = lgth1;
 	v->lgth2 = lgth2;
 	for( c=0; c<d->nclass; c++ )
@@ -2026,7 +2026,7 @@ static void various_init( various_ws *v, const scoring *sc, const dp_various *d,
 			{
 				v->mask1[c] = realloc( v->mask1[c], sizeof( int ) * ( v->nmask[c] + 1 ) );
 				v->mask2[c] = realloc( v->mask2[c], sizeof( int ) * ( v->nmask[c] + 1 ) );
-				if( !v->mask1[c] || !v->mask2[c] ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+				if( !v->mask1[c] || !v->mask2[c] ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 				v->mask1[c][v->nmask[c]] = i;
 				v->mask2[c][v->nmask[c]] = j;
 				v->nmask[c]++;
@@ -2290,7 +2290,7 @@ double dp_align_profile_part( dp_workspace *ws, const scoring *sc, const dp_prof
 						ij = warpbase + warpn;
 						warpis = realloc( warpis, sizeof( int ) * ( warpn+1 ) );
 						warpjs = realloc( warpjs, sizeof( int ) * ( warpn+1 ) );
-						if( !warpis || !warpjs ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+						if( !warpis || !warpjs ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 						warpis[warpn] = prevwarpi[j-1];
 						warpjs[warpn] = prevwarpj[j-1];
 						warpn++;

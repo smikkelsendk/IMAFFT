@@ -42,7 +42,7 @@ static int needs_memsave( int len1, int len2 )
 static void *xcalloc( size_t n, size_t sz )
 {
 	void *p = calloc( n ? n : 1, sz );
-	if( !p ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+	if( !p ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 	return p;
 }
 
@@ -233,7 +233,7 @@ typedef struct {
 
 static void oom( void )
 {
-	fprintf( stderr, "cmafft: out of memory\n" );
+	fprintf( stderr, "imafft: out of memory\n" );
 	exit( 1 );
 }
 

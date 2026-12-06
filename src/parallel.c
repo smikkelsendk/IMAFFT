@@ -27,7 +27,7 @@ int par_nthreads( int nthreads )
 
 static void fatal_oom( void )
 {
-	fprintf( stderr, "cmafft: cannot start threads\n" );
+	fprintf( stderr, "imafft: cannot start threads\n" );
 	exit( 1 );
 }
 

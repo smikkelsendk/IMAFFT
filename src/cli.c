@@ -38,7 +38,7 @@
 #include "kmer.h"
 #include "validate.h"
 
-#define CMAFFT_VERSION "v7.526-2 (cmafft)"
+#define IMAFFT_VERSION "v1.0.0 (based on MAFFT 7.526)"
 
 /* ------------------------------------------------------------------------ */
 /* small helpers                                                             */
@@ -61,7 +61,7 @@ static void die( const char *fmt, ... )
 static void *xmalloc( size_t n )
 {
 	void *p = malloc( n ? n : 1 );
-	if( !p ) die( "cmafft: out of memory" );
+	if( !p ) die( "imafft: out of memory" );
 	return p;
 }
 
@@ -91,7 +91,7 @@ static int expr_int( const char *opt, const char *s )
 	long v;
 	errno = 0;
 	v = strtol( s, &end, 10 );
-	if( errno || end == s || *end ) die( "cmafft: %s expects an integer, got '%s'", opt, s );
+	if( errno || end == s || *end ) die( "imafft: %s expects an integer, got '%s'", opt, s );
 	return (int)v;
 }
 
@@ -110,7 +110,7 @@ static void av_push( argvec *a, const char *s )
 	{
 		a->cap = a->cap ? a->cap * 2 : 32;
 		a->v = realloc( a->v, a->cap * sizeof( char * ) );
-		if( !a->v ) die( "cmafft: out of memory" );
+		if( !a->v ) die( "imafft: out of memory" );
 	}
 	a->v[a->n++] = xstrdup( s );
 	a->v[a->n] = NULL;
@@ -207,9 +207,9 @@ typedef struct {
 static void usage( void )
 {
 	fprintf( stderr,
-		"cmafft " CMAFFT_VERSION "\n"
+		"imafft " IMAFFT_VERSION "\n"
 		"\n"
-		"Usage: cmafft [options] input.fasta > output\n"
+		"Usage: imafft [options] input.fasta > output\n"
 		"\n"
 		"Strategy:\n"
 		"  --auto            choose the strategy from the input size\n"
@@ -237,7 +237,7 @@ static void usage( void )
 
 static void unsupported( const char *opt )
 {
-	die( "cmafft: option %s is not supported (yet)", opt );
+	die( "imafft: option %s is not supported (yet)", opt );
 }
 
 /* --aamatrix FILE: the script checks the file while parsing ("Cannot
@@ -260,7 +260,7 @@ static char *read_aamtx( const char *path )
 		 * ' '); as spaces, a file upstream accepts reads the same */
 		if( c == '\t' ) c = ' ';
 		if( c == '\n' && linelen == 0 ) continue;   /* empty line */
-		if( n + 2 >= cap ) { cap *= 2; out = realloc( out, cap ); if( !out ) die( "cmafft: out of memory" ); }
+		if( n + 2 >= cap ) { cap *= 2; out = realloc( out, cap ); if( !out ) die( "imafft: out of memory" ); }
 		out[n++] = (char)c;
 		linelen = c == '\n' ? 0 : linelen + 1;
 	}
@@ -325,10 +325,10 @@ static void parse_options( options *o, int argc, char **argv )
 	o->f2clext = "-N";
 
 	if( argc < 2 ) { usage(); exit( 1 ); }
-	if( !strcmp( argv[1], "--version" ) ) { fprintf( stderr, "%s\n", CMAFFT_VERSION ); exit( 0 ); }
+	if( !strcmp( argv[1], "--version" ) ) { fprintf( stderr, "%s\n", IMAFFT_VERSION ); exit( 0 ); }
 	if( !strcmp( argv[1], "--help" ) || !strcmp( argv[1], "-h" ) ) { usage(); exit( 0 ); }
 
-#define NEXTARG ( ++i < argc - 1 ? argv[i] : ( die( "cmafft: %s needs an argument", a ), "" ) )
+#define NEXTARG ( ++i < argc - 1 ? argv[i] : ( die( "imafft: %s needs an argument", a ), "" ) )
 	for( i=1; i<argc-1; i++ )
 	{
 		const char *a = argv[i];
@@ -502,7 +502,7 @@ static void parse_options( options *o, int argc, char **argv )
 		else
 		{
 			/* Options of upstream MAFFT that cmafft does not handle yet. */
-			fprintf( stderr, "cmafft: unknown or unsupported option: %s\n", a );
+			fprintf( stderr, "imafft: unknown or unsupported option: %s\n", a );
 			exit( 1 );
 		}
 	}
@@ -670,7 +670,7 @@ static void settle_options( options *o, const char *input, size_t len, int nseq 
 		if( o->iterate > 1 ) die( "Impossible" );
 		/* --maxiterate 1: the script runs dvtditr on splittbfast's output
 		 * without a hat2 file, which fails */
-		if( o->iterate == 1 ) die( "cmafft: --maxiterate 1 with --(dp)parttree fails (as upstream)" );
+		if( o->iterate == 1 ) die( "imafft: --maxiterate 1 with --(dp)parttree fails (as upstream)" );
 #else
 		/* otherwise: the PartTree alignment is refined as in FFT-NS-i
 		 * (distances from the alignment).  That needs all pairs of the
@@ -770,7 +770,7 @@ static char *read_input( const char *path, size_t *len )
 		{
 			cap *= 2;
 			buf = realloc( buf, cap + 2 );
-			if( !buf ) die( "cmafft: out of memory" );
+			if( !buf ) die( "imafft: out of memory" );
 		}
 	}
 	if( fp != stdin ) fclose( fp );
@@ -1333,12 +1333,12 @@ static void sb_printf( strbuf *b, const char *fmt, ... )
 	va_start( ap, fmt );
 	n = vsnprintf( NULL, 0, fmt, ap );
 	va_end( ap );
-	if( n < 0 ) die( "cmafft: output formatting failed" );
+	if( n < 0 ) die( "imafft: output formatting failed" );
 	if( b->len + (size_t)n + 1 > b->cap )
 	{
 		b->cap = ( b->len + (size_t)n + 1 ) * 2;
 		b->s = realloc( b->s, b->cap );
-		if( !b->s ) die( "cmafft: out of memory" );
+		if( !b->s ) die( "imafft: out of memory" );
 	}
 	va_start( ap, fmt );
 	vsnprintf( b->s + b->len, (size_t)n + 1, fmt, ap );
@@ -1743,14 +1743,14 @@ static void quiet_start( void )
 	if( quiet_log ) fclose( quiet_log );
 	quiet_log = NULL;
 	error_stream = NULL;
-	if( !freopen( NULL_DEVICE, "w", stderr ) ) die( "cmafft: cannot silence stderr" );
+	if( !freopen( NULL_DEVICE, "w", stderr ) ) die( "imafft: cannot silence stderr" );
 }
 
 /* a write error (disk full, closed pipe, ...) must not end in status 0 */
 static void close_output( FILE *fp, const char *what )
 {
-	if( fflush( fp ) || ferror( fp ) ) die( "cmafft: error writing %s", what );
-	if( fp != stdout && fclose( fp ) ) die( "cmafft: error writing %s", what );
+	if( fflush( fp ) || ferror( fp ) ) die( "imafft: error writing %s", what );
+	if( fp != stdout && fclose( fp ) ) die( "imafft: error writing %s", what );
 }
 
 /* The .tree and .map files are extras next to the alignment, which is
@@ -1766,7 +1766,7 @@ static void write_extra( const char *path, const char *text )
 		bad = fflush( fp ) || ferror( fp );
 		bad = fclose( fp ) || bad;
 	}
-	if( bad ) fprintf( error_stream ? error_stream : stderr, "cmafft: warning: cannot write %s\n", path );
+	if( bad ) fprintf( error_stream ? error_stream : stderr, "imafft: warning: cannot write %s\n", path );
 }
 
 int main( int argc, char **argv )
@@ -2049,7 +2049,7 @@ output:
 
 	/* output (f2cl) */
 	if( o.outorder_aligned && !order && aln.n < 2 )
-		die( "cmafft: no guide tree order for --reorder (one sequence; f2cl -r fails, as upstream)" );
+		die( "imafft: no guide tree order for --reorder (one sequence; f2cl -r fails, as upstream)" );
 	memset( &oo, 0, sizeof oo );
 	oo.format = o.outputformat;
 	oo.linelength = o.linelength;
@@ -2059,7 +2059,7 @@ output:
 	oo.order = ( o.outorder_aligned && order ) ? order : NULL;
 
 	outfp = stdout;
-	if( o.outputfile && !( outfp = fopen( o.outputfile, "wb" ) ) ) die( "cmafft: cannot write %s", o.outputfile );
+	if( o.outputfile && !( outfp = fopen( o.outputfile, "wb" ) ) ) die( "imafft: cannot write %s", o.outputfile );
 	write_alignment( outfp, &aln, &oo );
 	close_output( outfp, o.outputfile ? o.outputfile : "the output" );
 

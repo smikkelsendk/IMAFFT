@@ -3,7 +3,7 @@
 # byte for byte against tests/expected/<name>.out, which was produced by
 # upstream MAFFT (see tests/run_tests.sh --generate).
 #
-# Tier "core" = the strategies cmafft must support first.
+# Tier "core" = the strategies imafft must support first.
 
 # --- strategies on protein ------------------------------------------------
 fftns1_p_small        | --retree 1 $D/p_small.fa
@@ -180,7 +180,7 @@ quiet_error           | --quiet --bl 99 $D/p_small.fa
 # more threads than cores: lowered to the core count, same output
 thread_many           | --thread 100000 $D/p_small.fa
 
-# --- cmafft's own input checks (not upstream: see src/validate.h) --------
+# --- imafft's own input checks (not upstream: see src/validate.h) --------
 # strict_* cases are refused with status 2 and no output; their expected
 # files are written by hand (run_tests.sh -g skips them).  Upstream
 # (2026-12-02) exits 0 on all of these, with an alignment of what is left

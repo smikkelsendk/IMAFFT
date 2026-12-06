@@ -1,11 +1,11 @@
 # upstream reference sources and local install (not part of this repo)
-/mafft-upstream/
-/ref/
+/mafft-upstream
+/ref
 /build/
 /tests/out/
 *.o
-/cmafft
+/imafft
 __pycache__/
-bench/
+bench
 /GuideTree
 /notes/

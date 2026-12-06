@@ -8,11 +8,11 @@ hdist **halfmtx_alloc( int n )
 {
 	int i;
 	hdist **m = calloc( (size_t)n + 1, sizeof( hdist * ) );
-	if( !m ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+	if( !m ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 	for( i=0; i<n; i++ )
 	{
 		m[i] = calloc( (size_t)( n - i ), sizeof( hdist ) );
-		if( !m[i] ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+		if( !m[i] ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 	}
 	return m;
 }
@@ -46,7 +46,7 @@ hdist **halfmtx_hat2_roundtrip( hdist **m, int n )
 	char *text = malloc( cap ), buf[64];
 	int i, j, k;
 
-	if( !text ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+	if( !text ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 	for( i=0; i<n; i++ )
 		for( j=i+1; j<n; j++ )
 		{
@@ -56,7 +56,7 @@ hdist **halfmtx_hat2_roundtrip( hdist **m, int n )
 			{
 				cap = 2 * ( len + w + 1 );
 				text = realloc( text, cap );
-				if( !text ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+				if( !text ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 			}
 			memcpy( text + len, buf, w );
 			len += w;
@@ -80,11 +80,11 @@ double **rectmtx_hat2_roundtrip( double **m, int norg, int nadd )
 		/* the values themselves (see halfmtx_hat2_roundtrip) */
 		double **c = malloc( ( norg > 0 ? norg : 1 ) * sizeof( double * ) );
 		int i, j;
-		if( !c ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+		if( !c ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 		for( i=0; i<norg; i++ )
 		{
 			c[i] = calloc( nadd > 0 ? nadd : 1, sizeof( double ) );
-			if( !c[i] ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+			if( !c[i] ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 			for( j=0; j<nadd; j++ ) c[i][j] = m[i][j];
 		}
 		return c;
@@ -95,7 +95,7 @@ double **rectmtx_hat2_roundtrip( double **m, int norg, int nadd )
 	char *text = malloc( cap ), buf[64];
 	int i, j, k;
 
-	if( !text || !r ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+	if( !text || !r ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 	for( i=0; i<norg; i++ )
 		for( j=0; j<nadd; j++ )
 		{
@@ -105,7 +105,7 @@ double **rectmtx_hat2_roundtrip( double **m, int norg, int nadd )
 			{
 				cap = 2 * ( len + w + 1 );
 				text = realloc( text, cap );
-				if( !text ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+				if( !text ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 			}
 			memcpy( text + len, buf, w );
 			len += w;
@@ -113,7 +113,7 @@ double **rectmtx_hat2_roundtrip( double **m, int norg, int nadd )
 	for( i=0; i<norg; i++ )
 	{
 		r[i] = calloc( nadd > 0 ? nadd : 1, sizeof( double ) );
-		if( !r[i] ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+		if( !r[i] ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 		for( j=0; j<nadd; j++ )
 		{
 			if( pos < len && text[pos] == '\n' ) pos++;

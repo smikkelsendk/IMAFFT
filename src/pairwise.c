@@ -22,7 +22,7 @@
 static void *xcalloc( size_t n, size_t sz )
 {
 	void *p = calloc( n ? n : 1, sz ? sz : 1 );
-	if( !p ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+	if( !p ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 	return p;
 }
 
@@ -191,7 +191,7 @@ static double local_align( pw_ws *w, const scoring *sc, double scoreoffset, char
 	double fpenalty = (double)sc->penalty, fpenalty_ex = (double)sc->penalty_ex;
 	char *r1, *r2;
 
-	if( sc->trywarp ) { fprintf( stderr, "cmafft: shift penalty is not supported with --localpair\n" ); exit( 1 ); }
+	if( sc->trywarp ) { fprintf( stderr, "imafft: shift penalty is not supported with --localpair\n" ); exit( 1 ); }
 
 	lgth1 = (int)strlen( seq1 );
 	lgth2 = (int)strlen( seq2 );

@@ -12,7 +12,7 @@
 static void *xcalloc( size_t n, size_t sz )
 {
 	void *p = calloc( n ? n : 1, sz );
-	if( !p ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+	if( !p ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 	return p;
 }
 
@@ -72,7 +72,7 @@ int merge_table_read( const char *text, int nseq, merge_table *t )
 		parse_line( line, g );
 		t->groups = realloc( t->groups, ( ng + 1 ) * sizeof( int * ) );
 		t->preservegaps = realloc( t->preservegaps, ( ng + 1 ) * sizeof( int ) );
-		if( !t->groups || !t->preservegaps ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+		if( !t->groups || !t->preservegaps ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 		t->groups[ng] = g;
 		t->preservegaps[ng] = 0;
 		ng++;

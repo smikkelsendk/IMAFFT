@@ -1,51 +1,45 @@
-CMAFFT is a single-executable drop-in replacement for
-[MAFFT](https://mafft.cbrc.jp/alignment/software/) 7.526 whose output is
-byte-for-byte identical to MAFFT's (run on Linux), for every supported
-option and every `--thread` count.
+IMAFFT (Iterative Multiple Alignment with Fast Fourier Transform) is a fast
+multiple sequence aligner in a single C binary: FFT-based progressive and
+iterative alignment, deterministic multithreading, native Windows build.
 
-CMAFFT is an independent port, not an official MAFFT release. Please cite
-MAFFT (Katoh & Standley 2013, *Mol. Biol. Evol.* 30:772-780) for the
-algorithms.
+IMAFFT is derived from MAFFT 7.526 (Katoh & Standley 2013, *Mol. Biol.
+Evol.* 30:772-780) and accepts its command-line options, but its output is
+**not byte-identical** to MAFFT's. It is an independent project, not an
+official MAFFT release and not endorsed by MAFFT's author. For
+MAFFT-identical output use [CMAFFT](https://github.com/smikkelsendk/CMAFFT).
+Please cite MAFFT for the algorithms.
 
-## Changes since v7.526-1
+## What differs from MAFFT 7.526 (and CMAFFT)
 
-Alignments and exit statuses are unchanged; both fixes concern runs that
-went wrong without saying so.
+Alignment quality on BAliBASE 3 is the same as MAFFT's within noise in
+every mode; the README's "Differences from MAFFT" lists each change.
 
-- `--quiet` now shows the error when a run fails.  It still hides the
-  progress messages, but MAFFT's `--quiet` (and v7.526-1) also discarded
-  fatal errors, so a failed run printed nothing and only the exit status
-  told.
-- A `--thread` (`--threadtb`, `--threadit`) count above the number of cores
-  is lowered to it.  Work space is allocated per thread up front, so e.g.
-  `--thread 100000` used 18 GB of memory on a three-sequence input.
+- **Bug fixes and lifted limits:** `--parttree` with `--maxiterate N`
+  refines (BAliBASE SP 0.828 -> 0.853); `--maxiterate` is no longer capped
+  at 16; `--auto` keeps the full guide tree up to 50,000 sequences (MAFFT:
+  20,000); PartTree groups of 200 (MAFFT: 50); selenocysteine `U` and
+  pyrrolysine `O` are aligned instead of refused; exact distances between
+  stages instead of text round trips; fixes in FFT anchor chaining, the DNA
+  FFT signal and the long-sequence aligner.
+- **Stricter input:** malformed input that MAFFT silently accepts (digits
+  or junk in sequences, text before the first title, bad option values,
+  bad `--merge` tables or `--aamatrix` files) is refused with exit status 2.
+- **Faster:** bit-mask sum-of-pairs scoring, an inverted 6-mer index,
+  threaded guide tree, float distance matrices (half the memory).
 
 ## Downloads
 
 | file | platform |
 |---|---|
-| `cmafft-*-linux-x86_64.tar.gz` | Linux x86-64 (static, any distribution) |
-| `cmafft-*-linux-arm64.tar.gz` | Linux arm64, e.g. Raspberry Pi 4/5, Graviton (static) |
-| `cmafft-*-macos-arm64.tar.gz` | macOS 11 or newer on Apple Silicon |
-| `cmafft-*-macos-x86_64.tar.gz` | macOS 11 or newer on Intel |
-| `cmafft-*-windows-x86_64.zip` | Windows 10/11 x86-64 (static, no runtime needed) |
+| `imafft-*-linux-x86_64.tar.gz` | Linux x86-64 (static, any distribution) |
+| `imafft-*-linux-arm64.tar.gz` | Linux arm64, e.g. Raspberry Pi 4/5, Graviton (static) |
+| `imafft-*-macos-arm64.tar.gz` | macOS 11 or newer on Apple Silicon |
+| `imafft-*-macos-x86_64.tar.gz` | macOS 11 or newer on Intel |
+| `imafft-*-windows-x86_64.zip` | Windows 10/11 x86-64 (static, no runtime needed) |
 
-Each archive holds the `cmafft` executable, `LICENSE` and `README.md`.
+Each archive holds the `imafft` executable, `LICENSE` and `README.md`.
 `SHA256SUMS` lists the checksums. On macOS, a downloaded binary may need
-`xattr -d com.apple.quarantine cmafft` before it runs (it is not signed).
-
-## Highlights
-
-- One executable: no shell script, helper programs or temporary files.
-- Native Windows build.
-- Faster than MAFFT 7.526: about 1.5-3x on one thread, 4-12x with
-  `--thread 16` on BAliBASE and HomFam inputs, with output identical to
-  the single-threaded run.
-- Supported: FFT-NS-1/2, NW-NS, FFT-NS-i, NW-NS-i, L/G/E-INS-1/i, `--auto`,
-  `--parttree`/`--dpparttree`, `--large`, `--add*` (incl. `--addprofile`,
-  `--keeplength`, `--mapout`), `--merge`, `--adjustdirection(accurately)`,
-  `--unalignlevel`/`--allowshift`, the scoring and output options. See the
-  README for the list of options that are refused.
+`xattr -d com.apple.quarantine imafft` before it runs (it is not signed).
 
 ## Known issues
 

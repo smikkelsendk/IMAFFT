@@ -42,7 +42,7 @@
 static void *xcalloc( size_t n, size_t sz )
 {
 	void *p = calloc( n ? n : 1, sz ? sz : 1 );
-	if( !p ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+	if( !p ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 	return p;
 }
 
@@ -1078,7 +1078,7 @@ void refine_alignment( const refine_opts *o, const scoring *sc, int nseq, char *
 		/* calcmaxdistclass, makescoringmatrices (ndistclass 10) */
 		int cl;
 		double rep;
-		if( !c.lh ) { fprintf( stderr, "cmafft: --unalignlevel needs the constraints (G-INS-i)\n" ); exit( 1 ); }
+		if( !c.lh ) { fprintf( stderr, "imafft: --unalignlevel needs the constraints (G-INS-i)\n" ); exit( 1 ); }
 		for( cl=0; cl<10; cl++ )
 		{
 			rep = (double) 2 * cl / 10;

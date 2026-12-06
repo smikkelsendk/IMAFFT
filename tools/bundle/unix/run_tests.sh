@@ -1,9 +1,9 @@
 #!/bin/sh
-# Run every case in cases.txt with ./cmafft (or the program given) and
+# Run every case in cases.txt with ./imafft (or the program given) and
 # compare stdout, the exit status and any .tree/.map file with expected/,
 # upstream MAFFT's results on Linux x86-64.  Outputs go to out/.
 #
-#   ./run_tests.sh [-j JOBS] [-k PATTERN] [CMAFFT]
+#   ./run_tests.sh [-j JOBS] [-k PATTERN] [IMAFFT]
 #
 # Exit status 0: all identical.
 cd "$(dirname "$0")" || exit 2
@@ -34,7 +34,7 @@ END
 	if [ -z "$why" ]; then
 		echo "ok   $name"
 	else
-		echo "FAIL $name:$why  cmafft $args"
+		echo "FAIL $name:$why  imafft $args"
 	fi
 	exit 0
 fi
@@ -48,7 +48,7 @@ while getopts "j:k:" o; do
 	esac
 done
 shift $((OPTIND - 1))
-BIN=${1:-./cmafft}
+BIN=${1:-./imafft}
 case $BIN in /*) ;; *) BIN=$PWD/$BIN ;; esac
 [ -x "$BIN" ] || { echo "no $BIN (run ./build.sh first)"; exit 2; }
 export BIN

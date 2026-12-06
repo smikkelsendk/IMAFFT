@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Check cmafft on another platform (macOS, Windows/MSYS2, Linux on ARM)
+# Check imafft on another platform (macOS, Windows/MSYS2, Linux on ARM)
 # against upstream MAFFT on Linux x86-64, the reference.  No upstream build
 # is needed there: the regression corpus's expected outputs are in git, and
 # the fuzz cases' upstream outputs come in a pack made on Linux.
@@ -9,12 +9,12 @@
 #       writes build/portpack.tar.gz: their cached upstream outputs.
 #
 #   tools/portcheck.sh check [PACK]    (the other platform)
-#       builds cmafft-compat (make), runs the regression corpus, then the same
+#       builds imafft-quirks (make), runs the regression corpus, then the same
 #       fuzz cases against the pack (PACK defaults to build/portpack.tar.gz),
 #       single-threaded and with --thread 4.  Exit status 0 = all identical.
 #
 # Upstream built on macOS or Windows is no reference: its qsort (ties) and
-# printf differ from glibc's; cmafft reproduces the Linux results instead.
+# printf differ from glibc's; imafft reproduces the Linux results instead.
 set -u
 cd "$(dirname "$0")/.."
 
@@ -43,10 +43,10 @@ check)
 	pack=${2:-build/portpack.tar.gz}
 	fail=0
 	echo "== platform: $(uname -s) $(uname -m)"
-	make -j4 build/cmafft-compat || exit 1
-	export CMAFFT=$PWD/build/cmafft-compat   # upstream behaviour: the expected outputs are upstream's
+	make -j4 build/imafft-quirks || exit 1
+	export IMAFFT=$PWD/build/imafft-quirks   # upstream behaviour: the expected outputs are upstream's
 	echo "== regression corpus"
-	out=$(tests/run_tests.sh -k "$(cat tests/supported_cases)" "$CMAFFT") || fail=1
+	out=$(tests/run_tests.sh -k "$(cat tests/supported_cases)" "$IMAFFT") || fail=1
 	echo "$out" | tail -2
 	if [ -f "$pack" ]; then
 		cache=build/portcache

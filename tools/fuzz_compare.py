@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Randomised comparison of cmafft against upstream MAFFT.
+"""Randomised comparison of imafft against upstream MAFFT.
 
   python3 -I tools/fuzz_compare.py [-n CASES] [-s SEED] [-j JOBS] [--options SET] [--thread N]
 
 Generates random inputs (protein or nucleotide, varying size, divergence,
 length, input gaps, short sequences) and random option combinations from
 the chosen SET, runs both programs and reports any difference in stdout or
-exit status.  --oracle self compares cmafft with its own --thread 0 run
-instead of upstream (for cmafft's deliberate departures).  cmafft refuses some input upstream accepts (status 2, no
+exit status.  --oracle self compares imafft with its own --thread 0 run
+instead of upstream (for imafft's deliberate departures).  imafft refuses some input upstream accepts (status 2, no
 output; see src/validate.h): such a case counts as REJECT, not DIFF, and
-its reason is printed.  With --thread N, cmafft (only) runs with --thread N: its
+its reason is printed.  With --thread N, imafft (only) runs with --thread N: its
 output must not depend on the thread count.  Failing inputs are kept in build/fuzz/ for reproduction.
 
 Upstream's results are cached in build/fuzz_cache/ (keyed on the input,
-the --add input and the options), so rerunning a seed only runs cmafft:
+the --add input and the options), so rerunning a seed only runs imafft:
 `make quick` uses fixed seeds for that reason.  --no-cache bypasses it.
 """
 import argparse
@@ -26,15 +26,15 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REF = os.path.join(ROOT, "ref", "bin", "mafft")
-NEW = os.environ.get("CMAFFT", os.path.join(ROOT, "build", "cmafft"))
+NEW = os.environ.get("IMAFFT", os.path.join(ROOT, "build", "imafft"))
 if not os.path.exists(NEW) and os.path.exists(NEW + ".exe"):   # Windows
     NEW += ".exe"
 OUT = os.environ.get("FUZZ_OUT", os.path.join(ROOT, "build", "fuzz"))
 CACHE = os.path.join(ROOT, "build", "fuzz_cache")
 TIMEOUT = 600
-NEW_EXTRA = []   # --thread N for cmafft only
+NEW_EXTRA = []   # --thread N for imafft only
 USE_CACHE = [True]
-SELF_ORACLE = [False]   # --oracle self: cmafft --thread 0 is the reference
+SELF_ORACLE = [False]   # --oracle self: imafft --thread 0 is the reference
 EXPORT = [None]   # --export DIR: write cached cases as a standalone test bundle
 CACHE_ONLY = [False]   # --cache-only: never run the oracle (other platforms)
 PACK = [None]          # --pack FILE: append the cache stems used, one per line
@@ -44,7 +44,7 @@ AA = "ARNDCQEGHILKMFPSTWYV"
 NT = "ACGT"
 
 OPTION_SETS = {
-    # options cmafft supports in milestone 1
+    # options imafft supports in milestone 1
     "m1": [
         [], ["--retree", "1"], ["--retree", "2"], ["--retree", "3"], ["--nofft"],
         ["--fft"], ["--6merpair"],
@@ -76,7 +76,7 @@ OPTION_SETS["m4add"] = OPTION_SETS["m1"] + [["--keeplength"], ["--keeplength"], 
                                            ["--adjustdirection"], ["--retree", "1"],
                                            ["--maxiterate", "2"], ["--maxiterate", "1000"], ["--retree", "0"]]
 # --addfragments / --addfull / --addlong (multipair); --6merpair would select
-# the ktuple variant, which cmafft does not support yet
+# the ktuple variant, which imafft does not support yet
 OPTION_SETS["m4frag"] = [x for x in OPTION_SETS["m1"] if x != ["--6merpair"]] + [
     ["--keeplength"], ["--keeplength"], ["--anysymbol"], ["--adjustdirection"], ["--multipair"],
     ["--lop", "-3.0"], ["--lexp", "-0.2"], ["--lep", "0.2"]]
@@ -501,7 +501,7 @@ def one(case):
     with open(path, "w") as f:
         f.write(text)
     if SELF_ORACLE[0]:
-        # cmafft's own single-threaded result; .tree/.map files are moved
+        # imafft's own single-threaded result; .tree/.map files are moved
         # into the output by run(), so the two runs do not see each other's
         ref = run([NEW, "--thread", "0"] + opts + [path])
     else:
@@ -513,7 +513,7 @@ def one(case):
         return idx, True, opts, path, ref[0], None
     if EXPORT[0]:
         mine = run([NEW] + opts + [path])
-        if mine == (2, b""):   # refused by cmafft's input checks: expect that
+        if mine == (2, b""):   # refused by imafft's input checks: expect that
             ref = mine
         export_case(f"{optset}_{seed}", opts, path, extra, ref)
         os.remove(path)
@@ -523,10 +523,10 @@ def one(case):
     errs = []
     new = run([NEW] + NEW_EXTRA + opts + [path], errs)
     ok = ref == new
-    if new[0] == 2 and new[1] == b"":   # refused by cmafft's input checks
-        why = [l for l in errs[0].decode(errors="replace").splitlines() if l.startswith("cmafft: ")]
+    if new[0] == 2 and new[1] == b"":   # refused by imafft's input checks
+        why = [l for l in errs[0].decode(errors="replace").splitlines() if l.startswith("imafft: ")]
         ok = "reject"
-        new = (why[-1] if why else "(no cmafft: message)",)
+        new = (why[-1] if why else "(no imafft: message)",)
     if ok:
         os.remove(path)
         if extra:
@@ -542,7 +542,7 @@ def main():
     ap.add_argument("--options", default="m1", choices=sorted(OPTION_SETS))
     ap.add_argument("--thread", type=int, default=None)
     ap.add_argument("--oracle", choices=["upstream", "self"], default="upstream",
-                    help="self: compare with cmafft --thread 0 (thread determinism of cmafft's own behaviour)")
+                    help="self: compare with imafft --thread 0 (thread determinism of imafft's own behaviour)")
     ap.add_argument("--no-cache", action="store_true", help="always run the oracle")
     ap.add_argument("--cache-only", action="store_true",
                     help="never run the oracle; cases not in the cache are skipped (other platforms)")
@@ -593,7 +593,7 @@ def main():
     n = a.n - big - nocache
     n -= rejected
     print(f"{n - fails - skipped}/{n - skipped} identical" + (f" ({skipped} skipped)" if skipped else "")
-          + (f" ({rejected} refused by cmafft's input checks)" if rejected else "")
+          + (f" ({rejected} refused by imafft's input checks)" if rejected else "")
           + (f" ({big} over --max-size)" if big else "")
           + (f" ({nocache} not in the cache)" if nocache else ""))
     sys.exit(1 if fails or (CACHE_ONLY[0] and nocache) else 0)

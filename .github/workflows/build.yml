@@ -1,9 +1,9 @@
 name: build
 
-# Build cmafft and cmafft-compat and run the regression corpus on each
-# platform: cmafft-compat (upstream's behaviour) against tests/expected/
-# (upstream MAFFT 7.526's outputs on Linux x86-64), cmafft against
-# tests/expected-cmafft/ (its own outputs on Linux x86-64).  The binaries
+# Build imafft and imafft-quirks and run the regression corpus on each
+# platform: imafft-quirks (upstream's behaviour) against tests/expected/
+# (upstream MAFFT 7.526's outputs on Linux x86-64), imafft against
+# tests/expected-imafft/ (its own outputs on Linux x86-64).  The binaries
 # are kept as artifacts.
 on:
   push:
@@ -22,13 +22,13 @@ jobs:
       - name: compiler
         run: cc --version
       - name: build
-        run: make -j4 CC=cc all build/cmafft-compat
+        run: make -j4 CC=cc all build/imafft-quirks
       - name: regression corpus
         # failing cases also as annotations (readable without signing in)
         run: |
           rc=0
-          tests/run_tests.sh -v -k "$(cat tests/supported_cases)" build/cmafft-compat >corpus.log 2>&1 || rc=$?
-          tests/run_tests.sh -v -e tests/expected-cmafft build/cmafft >>corpus.log 2>&1 || rc=$?
+          tests/run_tests.sh -v -k "$(cat tests/supported_cases)" build/imafft-quirks >corpus.log 2>&1 || rc=$?
+          tests/run_tests.sh -v -e tests/expected-imafft build/imafft >>corpus.log 2>&1 || rc=$?
           grep 'passed,' corpus.log
           { grep "^FAIL" corpus.log || true; } | head -20 | while read -r st name rest; do
             echo "::error title=$name::$(grep -A6 "^FAIL *$name " corpus.log | tail -n +2 | tr '\n' '|' | cut -c1-400)"
@@ -37,9 +37,9 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: cmafft-${{ matrix.os }}
+          name: imafft-${{ matrix.os }}
           path: |
-            build/cmafft
+            build/imafft
             tests/out/*.out
           if-no-files-found: ignore
 
@@ -57,13 +57,13 @@ jobs:
       - name: compiler
         run: gcc --version
       - name: build
-        run: make -j4 CC=gcc all build/cmafft-compat
+        run: make -j4 CC=gcc all build/imafft-quirks
       - name: regression corpus
         # failing cases also as annotations (readable without signing in)
         run: |
           rc=0
-          tests/run_tests.sh -v -k "$(cat tests/supported_cases)" build/cmafft-compat >corpus.log 2>&1 || rc=$?
-          tests/run_tests.sh -v -e tests/expected-cmafft build/cmafft >>corpus.log 2>&1 || rc=$?
+          tests/run_tests.sh -v -k "$(cat tests/supported_cases)" build/imafft-quirks >corpus.log 2>&1 || rc=$?
+          tests/run_tests.sh -v -e tests/expected-imafft build/imafft >>corpus.log 2>&1 || rc=$?
           grep 'passed,' corpus.log
           { grep "^FAIL" corpus.log || true; } | head -20 | while read -r st name rest; do
             echo "::error title=$name::$(grep -A6 "^FAIL *$name " corpus.log | tail -n +2 | tr '\n' '|' | cut -c1-400)"
@@ -72,8 +72,8 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: cmafft-windows
+          name: imafft-windows
           path: |
-            build/cmafft.exe
+            build/imafft.exe
             tests/out/*.out
           if-no-files-found: ignore

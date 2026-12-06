@@ -15,7 +15,7 @@
 static void *xmalloc( size_t n )
 {
 	void *p = malloc( n ? n : 1 );
-	if( !p ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+	if( !p ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 	return p;
 }
 
@@ -41,7 +41,7 @@ int seqset_parse_raw( seqset *s, const char *text, size_t len )
 			cap *= 2;
 			s->name = realloc( s->name, cap * sizeof( char * ) );
 			s->seq = realloc( s->seq, cap * sizeof( char * ) );
-			if( !s->name || !s->seq ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+			if( !s->name || !s->seq ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 		}
 		i++; /* '>' */
 

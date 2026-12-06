@@ -100,7 +100,7 @@ uint64_t *sp_masks_new( int n, char **seq, int len )
 {
 	int i, nw = sp_mask_words( len );
 	uint64_t *m = malloc( (size_t)( n ? n : 1 ) * ( nw ? nw : 1 ) * sizeof( uint64_t ) );
-	if( !m ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+	if( !m ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 	for( i=0; i<n; i++ ) sp_mask_build( m + (size_t)i * nw, seq[i], len );
 	return m;
 }
@@ -187,13 +187,13 @@ sp_compact *sp_compact_new( int n, char **seq )
 	for( i=1; i<n; i++ )
 		if( (int)strlen( seq[i] ) != len ) return NULL;
 	c = calloc( 1, sizeof *c );
-	if( !c ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+	if( !c ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 	c->n = n;
 	c->nw = sp_mask_words( len );
 	c->mask = sp_masks_new( n, seq, len );
 	c->pre = malloc( (size_t)( n ? n : 1 ) * ( c->nw ? c->nw : 1 ) * sizeof( uint32_t ) );
 	c->resoff = malloc( ( (size_t)n + 1 ) * sizeof( size_t ) );
-	if( !c->pre || !c->resoff ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+	if( !c->pre || !c->resoff ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 	for( i=0; i<n; i++ )
 	{
 		c->resoff[i] = total;
@@ -201,7 +201,7 @@ sp_compact *sp_compact_new( int n, char **seq )
 	}
 	c->resoff[n] = total;
 	c->res = malloc( total ? total : 1 );
-	if( !c->res ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+	if( !c->res ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 	for( i=0; i<n; i++ )
 	{
 		unsigned char *r = c->res + c->resoff[i];

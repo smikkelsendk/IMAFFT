@@ -8,7 +8,7 @@
 set -e
 export LC_ALL=C
 cd "$(dirname "$0")/.."
-BIN=build/cmafft
+BIN=build/imafft
 THREADS=0
 KEEP=.
 REP=1

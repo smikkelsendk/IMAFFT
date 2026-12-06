@@ -67,7 +67,7 @@ struct fft_state {
 static void *xcalloc( size_t n, size_t sz )
 {
 	void *p = calloc( n ? n : 1, sz );
-	if( !p ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+	if( !p ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 	return p;
 }
 
@@ -118,7 +118,7 @@ static char **pool_rows( struct rowpool *p, int n, int len )
 	if( n > p->nrows )
 	{
 		char **r = realloc( p->row, (size_t)n * sizeof( char * ) );
-		if( !r ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+		if( !r ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 		p->row = r;
 		for( i=p->nrows; i<n; i++ ) p->row[i] = xcalloc( (size_t)p->cap, 1 );
 		p->nrows = n;
@@ -236,7 +236,7 @@ static void fft( struct fft_state *f, int n, cplx *x )
 		f->last_n = n;
 		f->sintbl = realloc( f->sintbl, ( n + n4 ) * sizeof( double ) );
 		f->bitrev = realloc( f->bitrev, n * sizeof( int ) );
-		if( !f->sintbl || !f->bitrev ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+		if( !f->sintbl || !f->bitrev ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 		make_sintbl( n, f->sintbl );
 		make_bitrev( n, f->bitrev );
 	}
@@ -1303,7 +1303,7 @@ double dp_falign_localhom( dp_workspace *ws, const scoring *sc, const dp_fft_arg
 	double totalscore, impmatch;
 	dp_profile_args pa;
 
-	if( !fa->kobetsubunkatsu ) { fprintf( stderr, "cmafft: constrained FFT alignment needs segments\n" ); exit( 1 ); }
+	if( !fa->kobetsubunkatsu ) { fprintf( stderr, "imafft: constrained FFT alignment needs segments\n" ); exit( 1 ); }
 	f = get_state( ws, sc, fa );
 
 	len1 = (int)strlen( seq1[0] );

@@ -11,7 +11,7 @@
 system) into build/bali_score.
 
 `run` aligns every input in every mode with the binary (default
-build/cmafft) and scores it against the reference:
+build/imafft) and scores it against the reference:
 - BAliBASE: bali_score's SP and TC (core blocks of the .xml reference);
   the output is converted to MSF for it;
 - HomFam: the family's reference sequences (the first ones in each input)
@@ -42,7 +42,7 @@ BENCH = os.path.join(ROOT, "bench")
 QUAL = os.path.join(BENCH, "qual")
 BALI_SRC = os.path.join(BENCH, "balibase", "bb3_release", "bali_score_src")
 BALI = os.path.join(ROOT, "build", "bali_score")
-NEW = os.path.join(ROOT, "build", "cmafft")
+NEW = os.path.join(ROOT, "build", "imafft")
 
 MODES = {
     "fftns1":   ["--retree", "1", "--maxiterate", "0"],

@@ -6,7 +6,7 @@
  * files.  cmafft refuses these up front.  Input that passes is handed to
  * the unchanged, upstream-identical code paths.
  *
- * Every refusal prints "cmafft: <file>: <reason>" and exits with status
+ * Every refusal prints "imafft: <file>: <reason>" and exits with status
  * VALIDATE_EXIT (2), so tests can tell a deliberate refusal from an
  * upstream-compatible failure (status 1).
  */
@@ -26,7 +26,7 @@
  * real stderr while progress output goes to a temporary file. */
 extern FILE *error_stream;
 
-/* Print "cmafft: <message>" and exit with VALIDATE_EXIT. */
+/* Print "imafft: <message>" and exit with VALIDATE_EXIT. */
 void reject( const char *fmt, ... )
 #ifdef __GNUC__
 	__attribute__(( format( printf, 1, 2 ), noreturn ))

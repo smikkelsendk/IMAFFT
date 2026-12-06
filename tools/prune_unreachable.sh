@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Delete functions in the legacy (upstream-derived) files of src/ that the
-# linker reports as unreachable from cmafft's main (--gc-sections), then drop
+# linker reports as unreachable from imafft's main (--gc-sections), then drop
 # prototypes of functions that no longer exist from functions.h and
 # mltaln.h.  New modules (Makefile's MODULES list) are never touched: their API
 # may be used by tests before main uses it.  Run 'make check' afterwards.

@@ -21,7 +21,7 @@
 static void *xcalloc( size_t n, size_t sz )
 {
 	void *p = calloc( n ? n : 1, sz ? sz : 1 );
-	if( !p ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+	if( !p ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 	return p;
 }
 
@@ -127,7 +127,7 @@ static int tb_step( void *vctx, int tid, int l )
 				if( c->rowcap[m] < alloclen + 10 )
 				{
 					aseq[m] = realloc( aseq[m], alloclen + 10 );
-					if( !aseq[m] ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+					if( !aseq[m] ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 					c->rowcap[m] = alloclen + 10;
 				}
 			}
@@ -141,13 +141,13 @@ static int tb_step( void *vctx, int tid, int l )
 			for( i=0; i<c->nseq; i++ )
 			{
 				aseq[i] = realloc( aseq[i], *c->alloclen + 10 );
-				if( !aseq[i] ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+				if( !aseq[i] ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 			}
 			if( c->gaplen )
 			{
 				c->gaplen = realloc( c->gaplen, ( *c->alloclen + 10 ) * sizeof( int ) );
 				c->gapmap = realloc( c->gapmap, ( *c->alloclen + 10 ) * sizeof( int ) );
-				if( !c->gaplen || !c->gapmap ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+				if( !c->gaplen || !c->gapmap ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 			}
 			fprintf( stderr, "done. *alloclen = %d\n", *c->alloclen );
 		}

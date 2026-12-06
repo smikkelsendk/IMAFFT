@@ -10,12 +10,12 @@
 #             write them there; strict_* cases are included then)
 #   -v        print a diff for failing cases
 #
-# MAFFT_COMMAND defaults to ./build/cmafft.  Every case is run with
+# MAFFT_COMMAND defaults to ./build/imafft.  Every case is run with
 # --thread 0 equivalent defaults (single threaded) so results are
 # deterministic.  The exit code of the command and its stdout are compared;
 # stderr is kept in tests/out/ for inspection only, except that a case with
 # expected/<name>.errgrep must have that text in its stderr.  strict_*
-# cases test cmafft's own input checks: their expected files are written by
+# cases test imafft's own input checks: their expected files are written by
 # hand, and -g (upstream as the oracle) skips them.
 set -u
 export LC_ALL=C
@@ -34,7 +34,7 @@ while getopts "e:gj:k:v" o; do
 	esac
 done
 shift $((OPTIND - 1))
-cmd=${1:-$root/build/cmafft}
+cmd=${1:-$root/build/imafft}
 
 [ -n "$expdir" ] || expdir=$here/expected
 if [ $generate = 1 ]; then outdir=$expdir; else outdir=$here/out; fi

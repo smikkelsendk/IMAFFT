@@ -14,7 +14,7 @@ void reject( const char *fmt, ... )
 {
 	va_list ap;
 	FILE *err = error_stream ? error_stream : stderr;
-	fputs( "cmafft: ", err );
+	fputs( "imafft: ", err );
 	va_start( ap, fmt );
 	vfprintf( err, fmt, ap );
 	va_end( ap );
@@ -26,7 +26,7 @@ void reject( const char *fmt, ... )
 static void *vmalloc( size_t n )
 {
 	void *p = malloc( n ? n : 1 );
-	if( !p ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+	if( !p ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 	return p;
 }
 
@@ -91,7 +91,7 @@ int validate_fasta( const char *buf, size_t len, const char *what, int flags )
 		if( buf[start] == '>' )
 		{
 			end_record( what, flags, rec, &names[rec > 0 ? rec-1 : 0], nchar, nres );
-			if( (size_t)rec == cap ) { cap *= 2; names = realloc( names, cap * sizeof *names ); if( !names ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); } }
+			if( (size_t)rec == cap ) { cap *= 2; names = realloc( names, cap * sizeof *names ); if( !names ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); } }
 			names[rec].p = buf + start + 1;
 			names[rec].n = e - start - 1;
 			names[rec].rec = rec + 1;
@@ -147,7 +147,7 @@ int validate_fasta( const char *buf, size_t len, const char *what, int flags )
 		{
 			char name[64];
 			showline( names[firstdup].p, names[firstdup].n, name );
-			fprintf( stderr, "cmafft: warning: %s: %d duplicate sequence name%s (e.g. \"%s\", sequences %d and %d)\n",
+			fprintf( stderr, "imafft: warning: %s: %d duplicate sequence name%s (e.g. \"%s\", sequences %d and %d)\n",
 			         shown( what ), ndup, ndup > 1 ? "s" : "", name, names[firstdup-1].rec, names[firstdup].rec );
 		}
 	}
@@ -219,7 +219,7 @@ static char *slurp( const char *path, size_t *len )
 		{
 			cap *= 2;
 			buf = realloc( buf, cap + 1 );
-			if( !buf ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+			if( !buf ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 		}
 	}
 	fclose( fp );

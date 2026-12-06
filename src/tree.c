@@ -22,7 +22,7 @@
 static void *xcalloc( size_t n, size_t sz )
 {
 	void *p = calloc( n ? n : 1, sz );
-	if( !p ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+	if( !p ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 	return p;
 }
 
@@ -1165,7 +1165,7 @@ static void sb_add( strbuf *b, const char *t, size_t len )
 	{
 		while( b->n + len + 1 > b->cap ) b->cap = b->cap ? b->cap * 2 : 4096;
 		b->s = realloc( b->s, b->cap );
-		if( !b->s ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+		if( !b->s ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 	}
 	memcpy( b->s + b->n, t, len );
 	b->n += len;

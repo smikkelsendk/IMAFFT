@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Standalone test bundles for other platforms: no bash/python/upstream
-needed there, only the bundle's runner and cmafft.
+needed there, only the bundle's runner and imafft.
 
   python3 -I tools/mkbundle.py [windows] [macos]     (Linux, ref/bin/mafft not needed)
 
-  build/cmafft-windows-x86_64.zip  cmafft.exe (make windows-compat), run_tests.bat
-  build/cmafft-macos.tar.gz        src/, build.sh, run_tests.sh
+  build/imafft-windows-x86_64.zip  imafft.exe (make windows-compat), run_tests.bat
+  build/imafft-macos.tar.gz        src/, build.sh, run_tests.sh
 
-Both build cmafft with CMAFFT_UPSTREAM_QUIRKS (upstream's behaviour where
+Both build imafft with CMAFFT_UPSTREAM_QUIRKS (upstream's behaviour where
 the release build departs from it), since the expected outputs are
 upstream's.
 
@@ -137,14 +137,14 @@ def copytree(src, dst):
 
 
 def windows(common):
-    exe = os.path.join(BUILD, "win", "cmafft-compat.exe")
+    exe = os.path.join(BUILD, "win", "imafft-quirks.exe")
     subprocess.run(["make", "-C", ROOT, "windows-compat"], check=True)
-    name = "cmafft-windows-x86_64"
+    name = "imafft-windows-x86_64"
     d = os.path.join(BUILD, "bundle", name)
     shutil.rmtree(d, ignore_errors=True)
     copytree(os.path.join(common, "data"), os.path.join(d, "data"))
     copytree(os.path.join(common, "expected"), os.path.join(d, "expected"))
-    shutil.copyfile(exe, os.path.join(d, "cmafft.exe"))
+    shutil.copyfile(exe, os.path.join(d, "imafft.exe"))
     with open(os.path.join(common, "cases.txt")) as f, \
          open(os.path.join(d, "cases.txt"), "w", newline="\r\n") as g:
         g.write(re.sub(r"data/[^\s|]*", lambda m: m.group(0).replace("/", "\\"), f.read()))
@@ -162,7 +162,7 @@ def windows(common):
 
 
 def macos(common):
-    name = "cmafft-macos"
+    name = "imafft-macos"
     d = os.path.join(BUILD, "bundle", name)
     shutil.rmtree(d, ignore_errors=True)
     copytree(os.path.join(common, "data"), os.path.join(d, "data"))

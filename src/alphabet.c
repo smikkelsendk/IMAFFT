@@ -12,7 +12,7 @@
 static void *xmalloc( size_t n )
 {
 	void *p = malloc( n ? n : 1 );
-	if( !p ) { fprintf( stderr, "cmafft: out of memory\n" ); exit( 1 ); }
+	if( !p ) { fprintf( stderr, "imafft: out of memory\n" ); exit( 1 ); }
 	return p;
 }
 

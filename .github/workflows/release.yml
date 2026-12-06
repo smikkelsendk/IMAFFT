@@ -1,6 +1,6 @@
 name: release
 
-# Push a tag v<MAFFT version>-<n> (e.g. v7.526-1): build the binaries, run
+# Push a tag v<major>.<minor>.<patch> (e.g. v1.0.0): build the binaries, run
 # the regression corpus with each of them, and publish a GitHub release
 # with the archives, SHA-256 sums and .github/release-notes.md.
 # Run it by hand (Actions > release > Run workflow) for a dry run: it builds
@@ -39,21 +39,21 @@ jobs:
       - name: build
         run: |
           cc --version
-          make -j4 CC=cc LDFLAGS="${{ matrix.ldflags }}" all build/cmafft-compat
-          build/cmafft --version
+          make -j4 CC=cc LDFLAGS="${{ matrix.ldflags }}" all build/imafft-quirks
+          build/imafft --version
       - name: regression corpus
         run: |
-          tests/run_tests.sh -k "$(cat tests/supported_cases)" build/cmafft-compat >corpus.log 2>&1 || { grep '^FAIL\|failed' corpus.log; exit 1; }
-          tests/run_tests.sh -e tests/expected-cmafft build/cmafft >corpus.log 2>&1 || { grep '^FAIL\|failed' corpus.log; exit 1; }
+          tests/run_tests.sh -k "$(cat tests/supported_cases)" build/imafft-quirks >corpus.log 2>&1 || { grep '^FAIL\|failed' corpus.log; exit 1; }
+          tests/run_tests.sh -e tests/expected-imafft build/imafft >corpus.log 2>&1 || { grep '^FAIL\|failed' corpus.log; exit 1; }
       - name: package
         run: |
-          d=cmafft-${GITHUB_REF_NAME}-${{ matrix.target }}
-          mkdir "$d" && cp build/cmafft LICENSE README.md "$d"/
+          d=imafft-${GITHUB_REF_NAME}-${{ matrix.target }}
+          mkdir "$d" && cp build/imafft LICENSE README.md "$d"/
           tar czf "$d.tar.gz" "$d"
       - uses: actions/upload-artifact@v6
         with:
           name: ${{ matrix.target }}
-          path: cmafft-*.tar.gz
+          path: imafft-*.tar.gz
 
   windows:
     runs-on: windows-latest
@@ -69,21 +69,21 @@ jobs:
       - name: build
         run: |
           gcc --version
-          make -j4 CC=gcc all build/cmafft-compat
-          build/cmafft.exe --version
+          make -j4 CC=gcc all build/imafft-quirks
+          build/imafft.exe --version
       - name: regression corpus
         run: |
-          tests/run_tests.sh -k "$(cat tests/supported_cases)" build/cmafft-compat >corpus.log 2>&1 || { grep '^FAIL\|failed' corpus.log; exit 1; }
-          tests/run_tests.sh -e tests/expected-cmafft build/cmafft >corpus.log 2>&1 || { grep '^FAIL\|failed' corpus.log; exit 1; }
+          tests/run_tests.sh -k "$(cat tests/supported_cases)" build/imafft-quirks >corpus.log 2>&1 || { grep '^FAIL\|failed' corpus.log; exit 1; }
+          tests/run_tests.sh -e tests/expected-imafft build/imafft >corpus.log 2>&1 || { grep '^FAIL\|failed' corpus.log; exit 1; }
       - name: package
         run: |
-          d=cmafft-${GITHUB_REF_NAME}-windows-x86_64
-          mkdir "$d" && cp build/cmafft.exe LICENSE README.md "$d"/
+          d=imafft-${GITHUB_REF_NAME}-windows-x86_64
+          mkdir "$d" && cp build/imafft.exe LICENSE README.md "$d"/
           zip -r "$d.zip" "$d"
       - uses: actions/upload-artifact@v6
         with:
           name: windows-x86_64
-          path: cmafft-*.zip
+          path: imafft-*.zip
 
   release:
     needs: [unix, windows]
@@ -96,12 +96,11 @@ jobs:
           path: dist
           merge-multiple: true
       - name: checksums
-        run: cd dist && sha256sum cmafft-* > SHA256SUMS && cat SHA256SUMS
+        run: cd dist && sha256sum imafft-* > SHA256SUMS && cat SHA256SUMS
       - name: publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          v=${GITHUB_REF_NAME#v}
           gh release create "$GITHUB_REF_NAME" dist/* \
-            --title "CMAFFT $GITHUB_REF_NAME (MAFFT ${v%%-*})" \
+            --title "IMAFFT $GITHUB_REF_NAME" \
             --notes-file .github/release-notes.md

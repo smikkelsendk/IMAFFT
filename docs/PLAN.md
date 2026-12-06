@@ -1,3 +1,8 @@
+> **IMAFFT note.** This is the design and porting log written while the code
+> was CMAFFT, the MAFFT-identical port; it keeps the names of that time
+> (`cmafft`, `cmafft-compat`, `tests/expected-cmafft/`).  In IMAFFT these
+> are `imafft`, `imafft-quirks` and `tests/expected-imafft/`.
+
 # cmafft — porting plan
 
 Goal: a single C binary, `cmafft`, that produces **byte-identical** output to
