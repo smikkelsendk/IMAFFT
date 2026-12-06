@@ -141,7 +141,7 @@ strict_text_before	$D/strict/text_before.fa
 strict_empty_record	$D/strict/empty_record.fa
 strict_gaps_only	$D/strict/gaps_only.fa
 strict_digits	$D/strict/digits.fa
-strict_nul	$D/strict/nul.fa
+strict_nul	$D/strict/nulbyte.fa
 strict_add_symbol	--add $D/strict/add_bad.fa $D/prof_small.aln
 strict_op_junk	--op 1.5x $D/p_small.fa
 strict_ep_negative	--ep -0.5 $D/p_small.fa
