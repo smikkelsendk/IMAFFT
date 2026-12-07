@@ -830,6 +830,20 @@ static void trial_committer( seg_run *r )
 	double tscore = 0.0, cut = 0.0;
 	double *history = xcalloc( (size_t)c->niter * locnjob * 2, sizeof( double ) );
 	const int cooling = 1;
+	/* memo: the outcome of branch (l, k) when it was last committed
+	 * without a change, valid while the alignment version is the same */
+	int *memo_ver = xcalloc( (size_t)locnjob * 2, sizeof( int ) );
+	double *memo_score = xcalloc( (size_t)locnjob * 2, sizeof( double ) );
+	char *memo_id = xcalloc( (size_t)locnjob * 2, 1 );
+	char *memo_ok = xcalloc( (size_t)locnjob * 2, 1 );
+	static int memo_mode = -1;   /* 0 off, 1 on, 2 check */
+	static long memo_hits;
+	if( memo_mode < 0 )
+	{
+		const char *e = getenv( "CMAFFT_MEMO" );
+		memo_mode = e ? atoi( e ) : 1;
+	}
+#define MEMO_HIT( ll, kk ) ( memo_mode && memo_ok[(ll)*2+(kk)] && memo_ver[(ll)*2+(kk)] == r->version )
 
 #define HISTORY( it, ll, kk ) history[ ( (size_t)(it) * locnjob + (ll) ) * 2 + (kk) ]
 
@@ -846,6 +860,7 @@ static void trial_committer( seg_run *r )
 			trial_slot *f = NULL;
 			trial_at( gissue, locnjob, &it, &l, &k );
 			if( c->skip && c->skip[l][k] ) continue;
+			if( memo_mode == 1 && MEMO_HIT( l, k ) ) continue;
 			for( i=0; i<c->nslots; i++ ) if( c->slots[i].state == SLOT_FREE ) { f = c->slots + i; break; }
 			if( !f ) break;
 			f->l = l;
@@ -870,6 +885,21 @@ static void trial_committer( seg_run *r )
 		}
 		for( i=0; i<c->nslots; i++ )
 			if( c->slots[i].state != SLOT_FREE && c->slots[i].seq == gcommit ) t = c->slots + i;
+		if( memo_mode == 1 && MEMO_HIT( l, k ) )
+		{
+			if( t )
+			{
+				/* queued before the memo was stored (the same branch ends one
+				 * iteration and starts the next): drop it, waiting if it runs */
+				while( t->state == SLOT_RUNNING ) par_wait( r->sy );
+				t->state = SLOT_FREE;
+			}
+			memo_hits++;
+			tscore = memo_score[l*2+k];
+			fprintf( stderr, memo_id[l*2+k] ? " identical.   " : " rejected." );
+			converged++;
+			goto committed;
+		}
 		if( !t ) fatal( "refine: trial not queued" );
 		if( c->nworkers == 0 )
 		{
@@ -880,6 +910,14 @@ static void trial_committer( seg_run *r )
 			t->state = SLOT_DONE;
 		}
 		while( t->state != SLOT_DONE ) par_wait( r->sy );
+		if( memo_mode == 2 && MEMO_HIT( l, k ) )
+		{
+			double want = t->identity ? t->mscore : t->mscore;
+			memo_hits++;
+			if( memo_id[l*2+k] != (char)t->identity || memo_score[l*2+k] != want
+			    || ( !t->identity && t->tscore > t->mscore ) )
+				fatal( "refine: memo check failed" );
+		}
 
 		if( t->identity )
 		{
@@ -925,6 +963,15 @@ static void trial_committer( seg_run *r )
 				t->state = SLOT_FREE;
 			}
 		}
+		if( tscore == ( t->identity ? t->mscore : t->mscore ) && r->version == t->version )
+		{
+			/* not accepted: the alignment is unchanged */
+			memo_ok[l*2+k] = 1;
+			memo_ver[l*2+k] = r->version;
+			memo_score[l*2+k] = tscore;
+			memo_id[l*2+k] = (char)t->identity;
+		}
+	committed:
 		fprintf( stderr, "\r" );
 
 		HISTORY( iterate, l, k ) = tscore;
@@ -959,7 +1006,10 @@ static void trial_committer( seg_run *r )
 	par_broadcast( r->sy );
 	par_unlock( r->sy );
 #undef HISTORY
+#undef MEMO_HIT
 	free( history );
+	free( memo_ver ); free( memo_score ); free( memo_id ); free( memo_ok );
+	if( getenv( "CMAFFT_MEMO_STATS" ) ) fprintf( stderr, "MEMO hits=%ld\n", memo_hits );
 }
 
 static void segment_thread( void *vctx, int tid )

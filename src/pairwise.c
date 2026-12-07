@@ -729,6 +729,7 @@ typedef struct {
 	double **rdist;        /* or rectangular (pairwise_add) */
 	localhom **lh;
 	pw_thread *th;
+	int *rep;              /* first sequence with the same residues, or NULL */
 } pw_ctx;
 
 /* the preprocessing of pairlocalalign: ungapped copies, and copies
@@ -907,6 +908,71 @@ static double pw_pair( pw_ctx *c, pw_thread *t, int i, int j, localhom *lhpt )
 	return 2.0;
 }
 
+/* pair (i, j) of pairwise_all repeats the earlier pair (rep i, rep j):
+ * the same residues in the same order give the same alignment */
+static int pw_copied( const pw_ctx *c, int i, int j )
+{
+	return c->rep && c->rep[i] < c->rep[j] && ( c->rep[i] != i || c->rep[j] != j );
+}
+
+static int cmp_seqidx( const void *a, const void *b )
+{
+	const char *const *x = a, *const *y = b;
+	int r = strcmp( x[0], y[0] );
+	if( r ) return r;
+	return x[1] < y[1] ? -1 : x[1] > y[1];
+}
+
+static int *pw_find_repeats( char **bseq, int n )
+{
+	const char **v = xcalloc( (size_t)n * 2, sizeof( char * ) );
+	int *rep = xcalloc( n, sizeof( int ) ), i, ndup = 0;
+	for( i=0; i<n; i++ ) { v[2*i] = bseq[i]; v[2*i+1] = (const char *)(size_t)i; }
+	/* the index rides in the pointer slot: compare it as an integer */
+	qsort( v, n, 2 * sizeof( char * ), cmp_seqidx );
+	for( i=0; i<n; i++ )
+	{
+		int me = (int)(size_t)v[2*i+1];
+		if( i > 0 && !strcmp( v[2*i], v[2*i-2] ) ) { rep[me] = rep[(int)(size_t)v[2*i-1]]; ndup++; }
+		else rep[me] = me;
+	}
+	free( v );
+	if( !ndup ) { free( rep ); return NULL; }
+	return rep;
+}
+
+static void lh_copy_pair( localhom *dst, const localhom *src )
+{
+	localhom *d = dst;
+	const localhom *s = src;
+	*dst = *src;
+	dst->next = NULL;
+	if( src->last == src ) dst->last = dst;
+	for( s=src->next; s; s=s->next )
+	{
+		d->next = xcalloc( 1, sizeof( localhom ) );
+		d = d->next;
+		*d = *s;
+		d->next = NULL;
+		if( src->last == s ) dst->last = d;
+	}
+}
+
+static void pw_copy_row( void *vctx, int tid, int i )
+{
+	pw_ctx *c = vctx;
+	int j;
+	(void)tid;
+	for( j=i+1; j<c->nseq; j++ )
+	{
+		int si, sj;
+		if( !pw_copied( c, i, j ) ) continue;
+		si = c->rep[i]; sj = c->rep[j];
+		c->dist[i][j-i] = c->dist[si][sj-si];
+		if( c->lh ) lh_copy_pair( c->lh[i]+j-i, c->lh[si]+sj-si );
+	}
+}
+
 static void pw_row( void *vctx, int tid, int i )
 {
 	pw_ctx *c = vctx;
@@ -914,6 +980,7 @@ static void pw_row( void *vctx, int tid, int i )
 	fprintf( stderr, "% 5d / %d\r", i, c->nseq );
 	for( j=j0; j<c->nseq; j++ )
 	{
+		if( !c->rect && pw_copied( c, i, j ) ) continue;
 		double d = pw_pair( c, c->th + tid, i, j, c->lh ? c->lh[i]+j-base : NULL );
 		if( c->rect ) c->rdist[i][j-base] = d;
 		else c->dist[i][j-base] = d;
@@ -950,6 +1017,9 @@ void pairwise_all( const pairwise_opts *o, const scoring *sc, int nseq, char **s
 	fprintf( stderr, "All-to-all alignment.\n" );
 	pw_ctx_selfscores( &c );
 	pw_ctx_threads( &c, nthreads, 1 );
+	if( !getenv( "CMAFFT_NODUP" ) ) c.rep = pw_find_repeats( c.bseq, nseq );
 	par_for( nthreads, nseq-1, pw_row, &c );
+	if( c.rep ) par_for( nthreads, nseq-1, pw_copy_row, &c );
+	free( c.rep );
 	pw_ctx_free( &c, nthreads );
 }
