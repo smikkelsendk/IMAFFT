@@ -42,6 +42,9 @@ fftns2_d_med          | $D/d_med.fa
 fftns2_d_long         | $D/d_long.fa
 fftnsi_d_med          | --maxiterate 1000 $D/d_med.fa
 linsi_d_small         | --localpair --maxiterate 1000 $D/d_small.fa
+dups_linsi_d          | --localpair --maxiterate 1000 $D/d_dups.fa
+dups_ginsi_p          | --globalpair --maxiterate 1000 $D/p_dups.fa
+dups_lins1_p          | --localpair $D/p_dups.fa
 ginsi_d_small         | --globalpair --maxiterate 1000 $D/d_small.fa
 auto_d_med            | --auto $D/d_med.fa
 kimura_d_small        | --kimura 1 $D/d_small.fa

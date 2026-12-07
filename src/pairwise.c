@@ -130,7 +130,6 @@ static void pw_set_matrix( pw_ws *w, const scoring *sc, double (*dyn)[26] )
 	 * and none is -0.0, so that integer sums equal the double ones */
 	free( w->amino_int );
 	w->amino_int = NULL;
-	if( getenv( "CMAFFT_NOINTDP" ) ) return;
 	w->amino_int = xcalloc( 256, sizeof *w->amino_int );
 	w->maxabs = 0;
 	for( i=0; i<256; i++ ) for( j=0; j<256; j++ )
@@ -367,6 +366,20 @@ static void *grow_buf( void *p, size_t *cap, size_t need )
 	return xcalloc( *cap, 1 );
 }
 
+/* CMAFFT_LFILL_CHECK (tests): run the plain fill too and stop at the
+ * first difference from the AVX2 one */
+static int lfill_check( void )
+{
+	static int on = -1;
+	int v = __atomic_load_n( &on, __ATOMIC_RELAXED );
+	if( v < 0 )
+	{
+		v = getenv( "CMAFFT_LFILL_CHECK" ) != NULL;
+		__atomic_store_n( &on, v, __ATOMIC_RELAXED );
+	}
+	return v;
+}
+
 __attribute__(( target( "avx2" ) ))
 static inline __m256i lf_shift( __m256i v, __m256i fill, int n )
 {
@@ -544,7 +557,7 @@ static double local_align( pw_ws *w, const scoring *sc, double scoreoffset, char
 			lfill_avx2( w, w->lf, sc, thr, seq1, seq2, &endali, &endalj, &imax );
 			maxwm = (double)imax;
 			src.lf = w->lf;
-			if( getenv( "CMAFFT_LFILL_CHECK" ) )
+			if( lfill_check() )
 			{
 				int ei, ej, ii, jj, ls = lgth1+lgth2+1;
 				double sm;
@@ -552,7 +565,10 @@ static double local_align( pw_ws *w, const scoring *sc, double scoreoffset, char
 				src.localstop = ls;
 				local_align_int( w, sc, scoreoffset, seq1, seq2, &ei, &ej, &sm );
 				if( ei != endali || ej != endalj || sm != maxwm )
+				{
 					fprintf( stderr, "LFILL end %d %d %g vs %d %d %g (%d x %d)\n", endali, endalj, maxwm, ei, ej, sm, lgth1, lgth2 );
+					exit( 1 );
+				}
 				for( ii=1; ii<=lgth1; ii++ ) for( jj=1; jj<=lgth2; jj++ )
 					if( lt_get( &src, ii, jj ) != lt_get( &s2, ii, jj ) )
 					{
@@ -1288,26 +1304,27 @@ static int pw_copied( const pw_ctx *c, int i, int j )
 	return c->rep && c->rep[i] < c->rep[j] && ( c->rep[i] != i || c->rep[j] != j );
 }
 
+typedef struct { const char *s; int i; } seq_idx;
+
 static int cmp_seqidx( const void *a, const void *b )
 {
-	const char *const *x = a, *const *y = b;
-	int r = strcmp( x[0], y[0] );
+	const seq_idx *x = a, *y = b;
+	int r = strcmp( x->s, y->s );
 	if( r ) return r;
-	return x[1] < y[1] ? -1 : x[1] > y[1];
+	return ( x->i > y->i ) - ( x->i < y->i );
 }
 
+/* rep[i]: the first sequence equal to sequence i; NULL if all differ */
 static int *pw_find_repeats( char **bseq, int n )
 {
-	const char **v = xcalloc( (size_t)n * 2, sizeof( char * ) );
+	seq_idx *v = xcalloc( n, sizeof( seq_idx ) );
 	int *rep = xcalloc( n, sizeof( int ) ), i, ndup = 0;
-	for( i=0; i<n; i++ ) { v[2*i] = bseq[i]; v[2*i+1] = (const char *)(size_t)i; }
-	/* the index rides in the pointer slot: compare it as an integer */
-	qsort( v, n, 2 * sizeof( char * ), cmp_seqidx );
+	for( i=0; i<n; i++ ) { v[i].s = bseq[i]; v[i].i = i; }
+	qsort( v, n, sizeof( seq_idx ), cmp_seqidx );
 	for( i=0; i<n; i++ )
 	{
-		int me = (int)(size_t)v[2*i+1];
-		if( i > 0 && !strcmp( v[2*i], v[2*i-2] ) ) { rep[me] = rep[(int)(size_t)v[2*i-1]]; ndup++; }
-		else rep[me] = me;
+		if( i > 0 && !strcmp( v[i].s, v[i-1].s ) ) { rep[v[i].i] = rep[v[i-1].i]; ndup++; }
+		else rep[v[i].i] = v[i].i;
 	}
 	free( v );
 	if( !ndup ) { free( rep ); return NULL; }
@@ -1390,7 +1407,7 @@ void pairwise_all( const pairwise_opts *o, const scoring *sc, int nseq, char **s
 	fprintf( stderr, "All-to-all alignment.\n" );
 	pw_ctx_selfscores( &c );
 	pw_ctx_threads( &c, nthreads, 1 );
-	if( !getenv( "CMAFFT_NODUP" ) ) c.rep = pw_find_repeats( c.bseq, nseq );
+	c.rep = pw_find_repeats( c.bseq, nseq );
 	par_for( nthreads, nseq-1, pw_row, &c );
 	if( c.rep ) par_for( nthreads, nseq-1, pw_copy_row, &c );
 	free( c.rep );
