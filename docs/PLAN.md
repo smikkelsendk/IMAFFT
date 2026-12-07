@@ -1082,6 +1082,22 @@ One thread, CPU seconds, against upstream's `--thread 0` (its
 Identical: corpus (also with AVX2 off and checked), fuzz, BAliBASE
 2702/2702.
 
+Raspberry Pi 5 (Cortex-A76, 8 GB), static builds cross-compiled with
+aarch64-linux-gnu-gcc, one thread, CPU seconds (median), `--thread 0`;
+no throttling.  Outputs identical to upstream's x86 references (ITS and
+BB30013, L-INS-1 and L-INS-i), corpus 167/167 with NEON checked and off:
+
+| case | upstream | fork | CMAFFT NEON off | CMAFFT NEON |
+|---|---|---|---|---|
+| ITS-like DNA, L-INS-1 (all-pairs) | 55.2 | 11.6 | 37.7 | 13.8 |
+| BB30013, L-INS-1 | 16.9 | 4.6 | 14.3 | 5.2 |
+| BB30013, L-INS-i | 58.9 | 21.5 | 30.5 | 21.2 |
+| ITS-like DNA, L-INS-i | 541.1 | 180.7 | 207.8 | 189.9 |
+
+The fork's all-pairs fill is 13-16% faster on arm64 (on x86 ours keeps
+up); the ITS L-INS-i gap is mostly that.  Possibly narrower lanes (16-bit,
+8 per vector) where the scores allow; not tried.
+
 ### Lessons for M2+
 
 - Differential tests that link upstream's objects and simulate whole runs
