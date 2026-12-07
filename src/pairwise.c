@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 
 #include "pairwise.h"
 #include "parallel.h"
@@ -45,6 +46,8 @@ typedef struct pw_ws {
 	char *mseq1, *mseq2;
 	int **ijpi, **ijpj, nijp1, nijp2;
 	double (*amino_dyn)[256];
+	int (*amino_int)[256];   /* amino_dyn as integers, if every entry is one */
+	int maxabs;              /* largest |entry| of amino_int */
 } pw_ws;
 
 static void pw_free_rows( int **m, int n )
@@ -63,6 +66,7 @@ static void pw_ws_free( pw_ws *w )
 	pw_free_rows( w->ijpi, w->nijp1 );
 	pw_free_rows( w->ijpj, w->nijp1 );
 	free( w->amino_dyn );
+	free( w->amino_int );
 	memset( w, 0, sizeof *w );
 }
 
@@ -115,6 +119,26 @@ static void pw_set_matrix( pw_ws *w, const scoring *sc, double (*dyn)[26] )
 	for( i=0; i<sc->nalphabets; i++ ) for( j=0; j<sc->nalphabets; j++ )
 		w->amino_dyn[sc->amino[i]][sc->amino[j]] = dyn[i][j];
 	scoring_alias_matrix( sc, w->amino_dyn );
+
+	/* integer copy: only if every entry is a whole number of moderate size
+	 * and none is -0.0, so that integer sums equal the double ones */
+	free( w->amino_int );
+	w->amino_int = NULL;
+	if( getenv( "CMAFFT_NOINTDP" ) ) return;
+	w->amino_int = xcalloc( 256, sizeof *w->amino_int );
+	w->maxabs = 0;
+	for( i=0; i<256; i++ ) for( j=0; j<256; j++ )
+	{
+		double v = w->amino_dyn[i][j];
+		if( !( v >= -1e6 && v <= 1e6 ) || v != (double)(int)v || ( v == 0.0 && signbit( v ) ) )
+		{
+			free( w->amino_int );
+			w->amino_int = NULL;
+			return;
+		}
+		w->amino_int[i][j] = (int)v;
+		if( abs( (int)v ) > w->maxabs ) w->maxabs = abs( (int)v );
+	}
 }
 
 static void match_calc_mtx( double (*mtx)[256], double *match, const char *s1, const char *seq2, int i1, int lgth2 )
@@ -180,6 +204,70 @@ static void ltracking( const char *seq1, const char *seq2, char **r1, char **r2,
 	*r2 = p2;
 }
 
+/* local_align in integers: with whole-number scores the double recurrence
+ * computes exact integers (no rounding, no -0.0), so int arithmetic makes
+ * the same comparisons, ties and traceback.  Returns 0 if not applicable. */
+static int local_align_int( pw_ws *w, const scoring *sc, double scoreoffset, const char *seq1, const char *seq2,
+                            int *endi, int *endj, double *maxwmpt )
+{
+	int i, j, lgth1 = (int)strlen( seq1 ), lgth2 = (int)strlen( seq2 ), localstop;
+	double dthr = -sc->offset + scoreoffset * 600;
+	int thr, pen = sc->penalty, pen_ex = sc->penalty_ex, maxwm = 0, endali = 0, endalj = 0, first = 1;
+	int *cur, *prev, *init, *m, *mp, **ijp;
+	long long bound;
+
+	if( !w->amino_int ) return 0;
+	if( !( dthr >= -1e6 && dthr <= 1e6 ) || dthr != (double)(int)dthr ) return 0;
+	thr = (int)dthr;
+	/* every cell is a sum of at most lgth1+lgth2+2 terms, each bounded below */
+	bound = (long long)( lgth1 + lgth2 + 2 ) * ( w->maxabs + abs( pen ) + abs( pen_ex ) + abs( thr ) );
+	if( bound >= ( 1LL << 29 ) ) return 0;   /* also keeps cells above upstream's -999999999.9 */
+
+	ijp = w->ijpi;
+	cur = (int *)w->w1; prev = (int *)w->w2;
+	init = (int *)w->initverticalw;
+	m = (int *)w->m; mp = w->mp;
+	localstop = lgth1+lgth2+1;
+
+	{
+		const int *row = w->amino_int[(unsigned char)seq2[0]];
+		for( i=0; i<lgth1; i++ ) init[i] = row[(unsigned char)seq1[i]];
+		row = w->amino_int[(unsigned char)seq1[0]];
+		for( j=0; j<lgth2; j++ ) cur[j] = row[(unsigned char)seq2[j]];
+	}
+	for( j=1; j<lgth2+1; j++ ) { m[j] = cur[j-1]; mp[j] = 0; }
+
+	for( i=1; i<lgth1+1; i++ )
+	{
+		int *tmp = prev, mi, mpi, *ijppt = ijp[i];
+		const int *row = w->amino_int[(unsigned char)seq1[i]];
+		prev = cur; cur = tmp;
+		prev[0] = init[i-1];
+		for( j=0; j<lgth2; j++ ) cur[j] = row[(unsigned char)seq2[j]];   /* seq1[lgth1] is NUL: row 0 */
+		cur[0] = init[i];
+		mi = prev[0]; mpi = 0;
+		for( j=1; j<lgth2+1; j++ )
+		{
+			int pv = prev[j-1], wm = pv, ij = 0, g;
+			g = mi + pen;
+			if( g > wm ) { wm = g; ij = -( j - mpi ); }
+			if( pv > mi ) { mi = pv; mpi = j-1; }
+			mi += pen_ex;
+			g = m[j] + pen;
+			if( g > wm ) { wm = g; ij = i - mp[j]; }
+			if( pv > m[j] ) { m[j] = pv; mp[j] = i-1; }
+			m[j] += pen_ex;
+			if( first || maxwm < wm ) { maxwm = wm; endali = i; endalj = j; first = 0; }
+			if( wm < thr ) { ij = localstop; wm = thr; }
+			cur[j] += wm;
+			ijppt[j] = ij;
+		}
+	}
+	*endi = endali; *endj = endalj;
+	*maxwmpt = (double)maxwm;
+	return 1;
+}
+
 static double local_align( pw_ws *w, const scoring *sc, double scoreoffset, char *seq1, char *seq2,
                            int alloclen, int *off1pt, int *off2pt )
 {
@@ -198,6 +286,9 @@ static double local_align( pw_ws *w, const scoring *sc, double scoreoffset, char
 	pw_grow( w, lgth1, lgth2, 1 );
 	ijp = w->ijpi;
 	m = w->m; mp = w->mp;
+
+	if( sc->offset == (int)sc->offset && local_align_int( w, sc, scoreoffset, seq1, seq2, &endali, &endalj, &maxwm ) )
+		goto traceback;
 
 	currentw = w->w1;
 	previousw = w->w2;
@@ -283,6 +374,8 @@ static double local_align( pw_ws *w, const scoring *sc, double scoreoffset, char
 		w->lastverticalw[i] = currentw[lgth2-1];
 	}
 
+traceback:
+	localstop = lgth1+lgth2+1;
 	if( ijp[endali][endalj] == localstop )
 	{
 		seq1[0] = 0;
