@@ -34,6 +34,15 @@ jobs:
             echo "::error title=$name::$(grep -A6 "^FAIL *$name " corpus.log | tail -n +2 | tr '\n' '|' | cut -c1-400)"
           done
           exit $rc
+      - name: regression corpus, vector fill off and checked
+        # the all-pairs local DP takes a vector fill (AVX2 if the CPU has
+        # it, NEON on arm64): run the plain fill too, and the vector fill
+        # against it cell by cell
+        if: matrix.os != 'macos-15'
+        run: |
+          set -o pipefail
+          CMAFFT_NOSIMD=1 tests/run_tests.sh -k "$(cat tests/supported_cases)" build/cmafft-compat | tail -1
+          CMAFFT_LFILL_CHECK=1 tests/run_tests.sh -k "$(cat tests/supported_cases)" build/cmafft-compat | tail -1
       - uses: actions/upload-artifact@v6
         if: always()
         with:

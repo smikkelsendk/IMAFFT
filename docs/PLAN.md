@@ -1031,6 +1031,57 @@ its kernel spends half its time on the residue lookups.
 
 Open: PartTree's partition (FFT-NS-2 SP 0.80 against 0.74 on HomFam).
 
+### Ideas from the opt9 fork (2026-12-07)
+
+github.com/joshuaowalker/mafft (Walker and Rockefeller) speeds up
+upstream 7.526 with identical output.  Tried here, each kept only if the
+output stays identical and it is faster:
+
+- All-pairs local DP (`pairwise.c`): with integer scores (every matrix
+  entry whole, no -0.0, sums < 2^29) the fill runs in `int`, and as a
+  vector fill where there is one: on x86 AVX2 (one function with
+  `target("avx2")`, chosen at run time by `cmafft_simd()` in `simd.h`,
+  no `-mavx2` for the rest), on arm64 NEON (always).  Every predecessor
+  of a cell is in the row above (L__align11), so a row is 8 (AVX2) or 4
+  (NEON) cells at a time, the horizontal gap state a prefix maximum.
+  Only the move kind is stored per cell; the traceback recomputes gap
+  origins on its path with upstream's rule.  Otherwise (x86 without
+  AVX2, other CPUs, non-integer scores) the plain integer or double
+  fill.  `CMAFFT_NOSIMD` turns the vector fill off, `CMAFFT_LFILL_CHECK`
+  compares it with the plain fill cell by cell (both in CI on Linux x86
+  and arm64).
+- Duplicate sequences: pair (i, j) copies the localhom list of
+  (rep i, rep j), the first equal sequences, when rep i < rep j.
+- Refinement memo: a branch committed without a change is not run again
+  while the alignment is unchanged (a trial depends only on the
+  alignment and the branch; `cut` stays 0).
+- Refinement importance matrix (`lh_fill_imp_tracked`): kept zero
+  outside the cells written, cleared by the recorded row ranges instead
+  of zeroing length x length (about 20% of L-INS-i before), and read only
+  inside those ranges; the fill pairs residues through residue maps.
+- Match rows (`match_reuse`): a profile column bit-identical to an
+  earlier one (64-83% of the rows in refinement) copies its match row,
+  at most 16 MB per workspace; `dp_align_profile` and
+  `dp_align_profile_part`.
+- Not taken: an AVX2 refinement DP row (as the fork's): no gain over the
+  branch-free scalar row, about the same number of operations per cell.
+  Gathers for the importance row: memory bound, no gain.
+
+One thread, CPU seconds, against upstream's `--thread 0` (its
+`--thread 1` takes a different refinement path with different output):
+
+| case | upstream | fork (-mavx2) | before | after |
+|---|---|---|---|---|
+| ITS-like DNA 180 seqs, L-INS-1 (all-pairs) | 28.4 | 1.9 | 20.4 | 2.5 |
+| BAliBASE BB30013, L-INS-1 | 8.7 | 0.9 | 6.2 | 1.0 |
+| ITS-like DNA, L-INS-i | | 39.5 | 92.8 | 37.9 |
+| BB30013, L-INS-i | 22.1 | 5.4 | 11.9 | 4.7 |
+| BB30013, G-INS-i | | 12.0 | | 5.9 |
+| BB30013, FFT-NS-i | | | 7.2 | 5.6 |
+
+Identical: corpus (also with AVX2 off and checked), fuzz, BAliBASE
+2702/2702.
+
 ### Lessons for M2+
 
 - Differential tests that link upstream's objects and simulate whole runs
