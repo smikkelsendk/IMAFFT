@@ -355,9 +355,9 @@ static int local_int_params( const pw_ws *w, const scoring *sc, double scoreoffs
 	return bound < ( 1LL << 29 );
 }
 
-#if defined( __GNUC__ ) && ( defined( __x86_64__ ) || defined( __i386__ ) )
+#include "simd.h"
+#ifdef CMAFFT_SIMD_X86
 #define LFILL_AVX2 1
-#include <immintrin.h>
 
 static void *grow_buf( void *p, size_t *cap, size_t need )
 {
@@ -507,17 +507,6 @@ static void lfill_avx2( pw_ws *w, lfill *f, const scoring *sc, int thr, const ch
 	}
 	*endi = endali; *endj = endalj; *maxwmpt = maxwm;
 }
-
-static int have_avx2( void )
-{
-	static int have = -1;
-	if( have < 0 )
-	{
-		__builtin_cpu_init();
-		have = __builtin_cpu_supports( "avx2" ) && !getenv( "CMAFFT_NOAVX2" );
-	}
-	return have;
-}
 #endif
 
 static void lfill_free( lfill *f )
@@ -549,7 +538,7 @@ static double local_align( pw_ws *w, const scoring *sc, double scoreoffset, char
 #ifdef LFILL_AVX2
 	{
 		int thr, imax;
-		if( have_avx2() && local_int_params( w, sc, scoreoffset, lgth1, lgth2, &thr ) )
+		if( cmafft_have_avx2() && local_int_params( w, sc, scoreoffset, lgth1, lgth2, &thr ) )
 		{
 			if( !w->lf ) w->lf = xcalloc( 1, sizeof( lfill ) );
 			lfill_avx2( w, w->lf, sc, thr, seq1, seq2, &endali, &endalj, &imax );

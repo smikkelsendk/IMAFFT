@@ -728,10 +728,12 @@ static void run_trial( seg_run *r, trial_slot *t )
 			if( !t->shrink[i] ) t->shrink[i] = xcalloc( locnjob, sizeof( localhom * ) );
 		lh_shrink( t->memlist1, t->memlist2, c->lh, t->shrink );
 		lh_imp_reserve( &t->imp, length, length );
-		lh_fill_imp( t->imp.m, clus1, clus2, length, length, t->mseq1, t->mseq2, t->effarr1, t->effarr2,
-		             c->zeros, c->zeros, t->shrink, t->memlist1, t->memlist2, c->o->fastathreshold );
+		lh_fill_imp_tracked( &t->imp, clus1, clus2, t->mseq1, t->mseq2, t->effarr1, t->effarr2,
+		                     c->zeros, c->zeros, t->shrink, t->memlist1, t->memlist2, c->o->fastathreshold );
 		for( i=length-1; i>=0; i-- ) oimpmatch += t->imp.m[i][i];
 		t->mscore = oimpmatch + t->mscore;
+		fa.implo = t->imp.lo;
+		fa.imphi = t->imp.hi;
 		dp_falign_localhom( t->ws, c->sc, &fa, t->mseq1, t->mseq2, t->effarr1, t->effarr2, clus1, clus2,
 		                    c->alloclen, t->imp.m, &impmatch );
 	}

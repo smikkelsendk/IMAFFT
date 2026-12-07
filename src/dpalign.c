@@ -128,6 +128,7 @@ static void free_profile( dp_workspace *ws )
 void dp_workspace_free( dp_workspace *ws )
 {
 	if( !ws ) return;
+	free( ws->mr.rep ); free( ws->mr.hash ); free( ws->mr.rows );
 	fft_state_free( ws->fft );
 	free_profile( ws );
 	free_pair( ws );
@@ -848,6 +849,83 @@ static void match_calc( dp_workspace *ws, double (*dyn)[26], double *match,
 	}
 }
 
+/* Reuse of match rows (an idea of the MAFFT fork by Walker and Rockefeller,
+ * github.com/joshuaowalker/mafft).  match_calc's row i1 depends only on
+ * the doubles cpmx1[rows1[a]][i1]; a column whose doubles are bit for bit
+ * those of an earlier column gets the same row, which is copied instead of
+ * computed.  In refinement most columns repeat an earlier one (conserved
+ * columns).  match_reuse sets rep[i] (the first column equal to column i,
+ * i < len) and slot[r] for each first column r that repeats later: where
+ * its row is kept, row slot[r] of ws->mr.rows (lgth2 doubles each, at most
+ * MR_MAXBYTES in all; -1: not kept, computed every time). */
+#define MR_MAXBYTES ( (size_t)16 << 20 )
+
+static void *mr_grow( void *p, size_t *cap, size_t need, size_t size )
+{
+	if( need <= *cap ) return p;
+	free( p );
+	*cap = need + need / 4;
+	return xmalloc( *cap * size );
+}
+
+static unsigned long long mr_bits( double x )
+{
+	unsigned long long u;
+	memcpy( &u, &x, sizeof u );
+	return u;
+}
+
+static int mr_same( double **cpmx1, const int *rows1, int n1, int i, int k )
+{
+	int a;
+	for( a=0; a<n1; a++ )
+		if( mr_bits( cpmx1[rows1[a]][i] ) != mr_bits( cpmx1[rows1[a]][k] ) ) return 0;
+	return 1;
+}
+
+static void match_reuse( dp_workspace *ws, double **cpmx1, const int *rows1, int n1, int len, int lgth2 )
+{
+	int i, a, nslot = 0, maxslot;
+	size_t nh = 64, h;
+	int *rep, *slot, *tab;
+
+	while( nh < (size_t)len * 2 ) nh *= 2;
+	ws->mr.rep = rep = mr_grow( ws->mr.rep, &ws->mr.caprep, (size_t)len * 2, sizeof( int ) );
+	ws->mr.slot = slot = rep + len;
+	ws->mr.hash = tab = mr_grow( ws->mr.hash, &ws->mr.caphash, nh, sizeof( int ) );
+	for( h=0; h<nh; h++ ) tab[h] = -1;
+	for( i=0; i<len; i++ )
+	{
+		unsigned long long x = 0x9e3779b97f4a7c15ULL;
+		for( a=0; a<n1; a++ ) x = ( x ^ mr_bits( cpmx1[rows1[a]][i] ) ) * 0xff51afd7ed558ccdULL;
+		x ^= x >> 29;
+		for( h = (size_t)x & ( nh - 1 ); tab[h] >= 0; h = ( h + 1 ) & ( nh - 1 ) )
+			if( mr_same( cpmx1, rows1, n1, i, tab[h] ) ) break;
+		if( tab[h] < 0 ) tab[h] = i;
+		rep[i] = tab[h];
+		slot[i] = -1;
+	}
+	maxslot = lgth2 > 0 ? (int)( MR_MAXBYTES / ( (size_t)lgth2 * sizeof( double ) ) ) : 0;
+	for( i=0; i<len; i++ )
+		if( rep[i] != i && slot[rep[i]] < 0 && nslot < maxslot ) slot[rep[i]] = nslot++;
+	ws->mr.rows = mr_grow( ws->mr.rows, &ws->mr.caprows, (size_t)nslot * lgth2, sizeof( double ) );
+}
+
+/* match_calc for row i1, through the rows kept by match_reuse */
+static void match_calc_reuse( dp_workspace *ws, double (*dyn)[26], double *match,
+                              double **cpmx1, const int *rows1, int n1,
+                              double **cpmx2, const int *rows2, int n2, int i1, int lgth2 )
+{
+	const int r = ws->mr.rep[i1], s = ws->mr.slot[r];
+	if( s >= 0 && r != i1 )
+	{
+		memcpy( match, ws->mr.rows + (size_t)s * lgth2, (size_t)lgth2 * sizeof( double ) );
+		return;
+	}
+	match_calc( ws, dyn, match, cpmx1, rows1, n1, cpmx2, rows2, n2, i1, lgth2 );
+	if( s >= 0 ) memcpy( ws->mr.rows + (size_t)s * lgth2, match, (size_t)lgth2 * sizeof( double ) );
+}
+
 /* --- merged-profile cache (createcpmxresult and friends) --- */
 
 static void createcpmxresult( int nalphabets, double **cpmxresult, int limk, double eff1, double eff2,
@@ -1563,7 +1641,8 @@ double dp_align_profile( dp_workspace *ws, const scoring *sc, const dp_profile_a
 	match_calc( ws, dyn, ws->pf.initverticalw, *cpmx2pt, rows2, nrows2, *cpmx1pt, rows1, nrows1, 0, lgth1 );
 	if( a->imp )   /* imp_match_out_vead_tate */
 		for( i=0; i<lgth1; i++ ) ws->pf.initverticalw[i] += a->imp[i][0];
-	match_calc( ws, dyn, currentw, *cpmx1pt, rows1, nrows1, *cpmx2pt, rows2, nrows2, 0, lgth2 );
+	match_reuse( ws, *cpmx1pt, rows1, nrows1, lgth1+1, lgth2 );
+	match_calc_reuse( ws, dyn, currentw, *cpmx1pt, rows1, nrows1, *cpmx2pt, rows2, nrows2, 0, lgth2 );
 	if( a->imp )   /* imp_match_out_vead */
 		for( j=0; j<lgth2; j++ ) currentw[j] += a->imp[0][j];
 
@@ -1610,7 +1689,7 @@ double dp_align_profile( dp_workspace *ws, const scoring *sc, const dp_profile_a
 		currentw = wtmp;
 
 		previousw[0] = ws->pf.initverticalw[i-1];
-		match_calc( ws, dyn, currentw, *cpmx1pt, rows1, nrows1, *cpmx2pt, rows2, nrows2, i, lgth2 );
+		match_calc_reuse( ws, dyn, currentw, *cpmx1pt, rows1, nrows1, *cpmx2pt, rows2, nrows2, i, lgth2 );
 		if( a->imp )
 		{
 			const double *pt = a->imp[i];
@@ -2073,6 +2152,26 @@ static void various_match( const various_ws *v, const scoring *sc, const dp_vari
 	}
 }
 
+/* part_imp_match_out_vead_gapmap: w[j] += imp[r][start2+gapmap2[j]].  With
+ * lo/hi, the cells of row r outside [lo[r], hi[r]] are +0.0: those w[j] get
+ * the same + 0.0 without the read.  gapmap2 increases, so the read
+ * stretch is one interval [a, b) of j. */
+static void imp_row_add( double *w, double **imp, const int *lo, const int *hi, int r, int start2,
+                         const int *gapmap2, int lgth2 )
+{
+	const double *row = imp[r] + start2;
+	int j, a = 0, b = lgth2;
+	if( lo )
+	{
+		int l = lo[r] - start2, h = hi[r] - start2, m, e;
+		for( a=0, e=lgth2; a<e; ) { m = ( a + e ) >> 1; if( gapmap2[m] < l ) a = m + 1; else e = m; }
+		for( b=a, e=lgth2; b<e; ) { m = ( b + e ) >> 1; if( gapmap2[m] <= h ) b = m + 1; else e = m; }
+		for( j=0; j<a; j++ ) w[j] += 0.0;
+		for( j=b; j<lgth2; j++ ) w[j] += 0.0;
+	}
+	for( j=a; j<b; j++ ) w[j] += row[gapmap2[j]];
+}
+
 double dp_align_profile_part( dp_workspace *ws, const scoring *sc, const dp_profile_args *a,
                               char **seq1, char **seq2, double *eff1, double *eff2, int icyc, int jcyc, int alloclen,
                               double **imp, double *impmatch, int start1, int start2,
@@ -2218,9 +2317,12 @@ double dp_align_profile_part( dp_workspace *ws, const scoring *sc, const dp_prof
 	if( a->various )
 		various_match( &vw, sc, a->various, currentw, 0, seq1, eff1, seq2, eff2, 0 );
 	else
-		match_calc( ws, dyn, currentw, cpmx1, rows1, nrows1, cpmx2, rows2, nrows2, 0, lgth2 );
-	for( j=0; j<lgth2; j++ )   /* part_imp_match_out_vead_gapmap */
-		currentw[j] += imp[gapmap1[0]+start1][start2+gapmap2[j]];
+	{
+		match_reuse( ws, cpmx1, rows1, nrows1, lgth1+1, lgth2 );
+		match_calc_reuse( ws, dyn, currentw, cpmx1, rows1, nrows1, cpmx2, rows2, nrows2, 0, lgth2 );
+	}
+	/* part_imp_match_out_vead_gapmap */
+	imp_row_add( currentw, imp, a->implo, a->imphi, gapmap1[0]+start1, start2, gapmap2, lgth2 );
 
 	/* outgap == 1 (dvtditr); no extension penalty in this aligner */
 	for( i=1; i<lgth1+1; i++ )
@@ -2246,11 +2348,8 @@ double dp_align_profile_part( dp_workspace *ws, const scoring *sc, const dp_prof
 		if( a->various )
 			various_match( &vw, sc, a->various, currentw, 0, seq1, eff1, seq2, eff2, i );
 		else
-			match_calc( ws, dyn, currentw, cpmx1, rows1, nrows1, cpmx2, rows2, nrows2, i, lgth2 );
-		{
-			const double *row = imp[gapmap1[i]+start1];
-			for( j=0; j<lgth2; j++ ) currentw[j] += row[start2+gapmap2[j]];
-		}
+			match_calc_reuse( ws, dyn, currentw, cpmx1, rows1, nrows1, cpmx2, rows2, nrows2, i, lgth2 );
+		imp_row_add( currentw, imp, a->implo, a->imphi, gapmap1[i]+start1, start2, gapmap2, lgth2 );
 		currentw[0] = initverticalw[i];
 
 		mi = previousw[0] + ogcp2[1] * gapfreq1[i-1]; mpi = 0;

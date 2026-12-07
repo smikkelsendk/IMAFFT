@@ -66,6 +66,9 @@ typedef struct {
 	 * bonus along the chosen path is returned through impmatch */
 	double **imp;
 	double *impmatch;
+	/* dp_align_profile_part only, optional: imp[r][c] is +0.0 for c outside
+	 * [implo[r], imphi[r]] (lh_fill_imp_tracked), so those are not read */
+	const int *implo, *imphi;
 	/* if set: give up (return 0.0, sequences unchanged) once *cancel !=
 	 * cancel_ver, checked every 32 rows; for speculative refinement trials
 	 * that became stale.  Only without warp. */
@@ -100,6 +103,7 @@ typedef struct {
 	const int *cancel;
 	int cancel_ver;
 	const dp_various *various;   /* dp_falign_localhom: see dp_various */
+	const int *implo, *imphi;    /* dp_falign_localhom: see dp_profile_args */
 } dp_fft_args;
 
 /* FFT-anchored group alignment (MAFFT's Falign, algorithm 'A').  *fftlog

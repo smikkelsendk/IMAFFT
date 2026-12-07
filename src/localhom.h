@@ -70,9 +70,20 @@ void lh_fill_imp( double **imp, int clus1, int clus2, int lgth1, int lgth2, char
 typedef struct {
 	double **m;
 	int alloclen;
+	/* lh_fill_imp_tracked: m[i][j] is +0.0 outside lo[i] <= j <= hi[i] */
+	int *lo, *hi;
 } lh_impmtx;
 
 void lh_imp_reserve( lh_impmtx *im, int lgth1, int lgth2 );
+/* lh_fill_imp into im->m, which it keeps zero outside the cells it wrote
+ * (an idea of the MAFFT fork by Walker and Rockefeller): instead of
+ * zeroing lgth1 x lgth2 it clears the last call's cells, and records each
+ * row's written columns in im->lo/im->hi.  The same values as lh_fill_imp
+ * in every cell it would have zeroed or written.  Only for a matrix that
+ * nothing else writes. */
+void lh_fill_imp_tracked( lh_impmtx *im, int clus1, int clus2, char **seq1, char **seq2,
+                          const double *eff1, const double *eff2, const double *eff1_kozo, const double *eff2_kozo,
+                          localhom ***shrink, const int *orinum1, const int *orinum2, double fastathreshold );
 void lh_imp_free( lh_impmtx *im );
 
 /* Full tables t[i][j] (n x n, lh_rect_new/lh_rect_free) of addsingle

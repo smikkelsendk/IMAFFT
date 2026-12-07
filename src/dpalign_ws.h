@@ -28,6 +28,13 @@ struct dp_workspace {
 		int previousfirstlen, previousicyc, previousfirstmem, previouscall;
 	} pf;
 
+	/* match_reuse: repeated profile columns (see dpalign.c) */
+	struct {
+		int *rep, *slot, *hash;
+		double *rows;
+		size_t caprep, caphash, caprows;
+	} mr;
+
 	struct fft_state *fft;   /* FFT aligner state (fftalign.c), lazily created */
 };
 
