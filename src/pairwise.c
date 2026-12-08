@@ -457,15 +457,49 @@ static void lfill_rowmax( int rowmax, int i, const int *wrow, int *maxwm, int *e
 #ifdef CMAFFT_SIMD_X86
 #define LF_LANES 8
 
-__attribute__(( target( "avx2" ) ))
-static inline __m256i lf_shift( __m256i v, __m256i fill, int n )
+/* As the NEON fill below: the horizontal state from a running maximum of
+ * u_t = W[i-1][t] - t pe kept in a vector (h_j = (j-1) pe + max_{t<=j-1}
+ * u_t, the same integers), offsets from tables.  The prefix maximum within
+ * a block: byte shifts within each 128-bit half with INT_MIN shifted in,
+ * then lane 3 into the upper half. */
+__attribute__(( target( "avx2" ), always_inline ))
+static inline __m128i lf_ablock( int j0, const int *pw, int *mv, int *wrow, int *cw, const int *pr,
+                                 const int *kx, const int *kp, __m256i *cm, __m256i *vmax,
+                                 __m256i mask, int masked, __m256i vpen, __m256i vpe, __m256i vthr, __m256i vneg )
 {
-	/* lane l gets lane l-n; the first n lanes get fill */
-	if( n == 1 )
-		return _mm256_blend_epi32( _mm256_permutevar8x32_epi32( v, _mm256_setr_epi32( 0,0,1,2,3,4,5,6 ) ), fill, 0x01 );
-	if( n == 2 )
-		return _mm256_blend_epi32( _mm256_permutevar8x32_epi32( v, _mm256_setr_epi32( 0,0,0,1,2,3,4,5 ) ), fill, 0x03 );
-	return _mm256_permute2x128_si256( fill, v, 0x20 );
+	const __m256i nmin = _mm256_set1_epi32( INT_MIN );
+	const __m256i fill1 = _mm256_setr_epi32( INT_MIN, 0, 0, 0, INT_MIN, 0, 0, 0 );
+	const __m256i fill2 = _mm256_setr_epi32( INT_MIN, INT_MIN, 0, 0, INT_MIN, INT_MIN, 0, 0 );
+	__m256i d = _mm256_loadu_si256( (const __m256i *)( pw + j0 - 1 ) );
+	__m256i m = _mm256_loadu_si256( (const __m256i *)( mv + j0 ) );
+	__m256i u, x, hp, mp, wm, hgt, vgt, stop, kind;
+
+	u = _mm256_sub_epi32( d, _mm256_loadu_si256( (const __m256i *)( kx + j0 - 1 ) ) );
+	x = _mm256_max_epi32( u, _mm256_or_si256( _mm256_bslli_epi128( u, 4 ), fill1 ) );
+	x = _mm256_max_epi32( x, _mm256_or_si256( _mm256_bslli_epi128( x, 8 ), fill2 ) );
+	x = _mm256_max_epi32( x, _mm256_blend_epi32( nmin, _mm256_permutevar8x32_epi32( x, _mm256_set1_epi32( 3 ) ), 0xf0 ) );
+	x = _mm256_max_epi32( x, *cm );
+	*cm = _mm256_permutevar8x32_epi32( x, _mm256_set1_epi32( 7 ) );
+	hp = _mm256_add_epi32( x, _mm256_loadu_si256( (const __m256i *)( kp + j0 - 1 ) ) );   /* h + pen */
+
+	hgt = _mm256_cmpgt_epi32( hp, d );
+	wm = _mm256_max_epi32( d, hp );
+	mp = _mm256_add_epi32( m, vpen );
+	vgt = _mm256_cmpgt_epi32( mp, wm );
+	wm = _mm256_max_epi32( wm, mp );
+	_mm256_storeu_si256( (__m256i *)( mv + j0 ), _mm256_add_epi32( _mm256_max_epi32( m, d ), vpe ) );
+
+	_mm256_storeu_si256( (__m256i *)( wrow + j0 ), wm );
+	*vmax = _mm256_max_epi32( *vmax, masked ? _mm256_blendv_epi8( vneg, wm, mask ) : wm );
+
+	stop = _mm256_cmpgt_epi32( vthr, wm );
+	kind = _mm256_and_si256( hgt, _mm256_set1_epi32( LK_H ) );
+	kind = _mm256_blendv_epi8( kind, _mm256_set1_epi32( LK_V ), vgt );
+	kind = _mm256_blendv_epi8( kind, _mm256_set1_epi32( LK_STOP ), stop );
+	wm = _mm256_max_epi32( wm, vthr );
+	_mm256_storeu_si256( (__m256i *)( cw + j0 ),
+	                     _mm256_add_epi32( _mm256_loadu_si256( (const __m256i *)( pr + j0 ) ), wm ) );
+	return _mm_packs_epi32( _mm256_castsi256_si128( kind ), _mm256_extracti128_si256( kind, 1 ) );   /* 8 x int16 */
 }
 
 __attribute__(( target( "avx2" ) ))
@@ -474,20 +508,18 @@ static void lfill_rows( const pw_ws *w, lfill *f, const scoring *sc, int thr, co
 {
 	const int lgth1 = f->lgth1, lgth2 = f->lgth2, stride = f->stride, nb = ( lgth2 + 7 ) / 8;
 	const int pen = sc->penalty, pe = sc->penalty_ex;
-	int i, b, maxwm = INT_MIN, endali = 0, endalj = 0;
-	int *W = f->W, *mv = f->mv, *wrow = f->mv + stride;
+	int i, b, k, maxwm = INT_MIN, endali = 0, endalj = 0;
+	int *W = f->W, *mv = f->mv, *wrow = f->mv + stride, *kx = f->mv + 2*(size_t)stride, *kp = f->mv + 3*(size_t)stride;
 	unsigned char *K = f->K;
 	__m256i vpen = _mm256_set1_epi32( pen ), vpe = _mm256_set1_epi32( pe );
-	__m256i vpe2 = _mm256_set1_epi32( 2*pe ), vpe4 = _mm256_set1_epi32( 4*pe );
 	__m256i vthr = _mm256_set1_epi32( thr ), vneg = _mm256_set1_epi32( LF_NEG );
-	__m256i lanepe = _mm256_mullo_epi32( _mm256_setr_epi32( 0,1,2,3,4,5,6,7 ), vpe );
-	__m256i one = _mm256_set1_epi32( LK_H ), two = _mm256_set1_epi32( LK_V ), three = _mm256_set1_epi32( LK_STOP );
 	__m256i lastmask;   /* lanes of the last block that are real cells */
 	{
 		int nreal = lgth2 - ( nb - 1 ) * 8, l, mk[8];   /* 1..8 */
 		for( l=0; l<8; l++ ) mk[l] = l < nreal ? -1 : 0;
 		lastmask = _mm256_loadu_si256( (const __m256i *)mk );
 	}
+	for( k=0; k<stride; k++ ) { kx[k] = k * pe; kp[k] = k * pe + pen; }
 
 	for( i=1; i<=lgth1; i++ )
 	{
@@ -495,47 +527,19 @@ static void lfill_rows( const pw_ws *w, lfill *f, const scoring *sc, int thr, co
 		int *cw = W + (size_t)i * stride;
 		unsigned char *ck = K + (size_t)i * stride;
 		const int *pr = f->prof + (size_t)slot[(unsigned char)seq1[i]] * stride;
-		int hc = pw[0];
-		__m256i vmax = vneg;
+		__m256i vmax = vneg, cm = _mm256_set1_epi32( INT_MIN );
 
-		for( b=0; b<nb; b++ )
+		/* blocks 0 .. nb-2 in pairs, then the rest; the last one masked */
+		for( b=0; b+2<nb; b+=2 )
 		{
-			int j0 = 1 + 8*b;
-			__m256i d = _mm256_loadu_si256( (const __m256i *)( pw + j0 - 1 ) );
-			__m256i m = _mm256_loadu_si256( (const __m256i *)( mv + j0 ) );
-			__m256i x, z, h, wm, gh, gv, hgt, vgt, stop, kind;
-			__m128i k16;
-
-			x = _mm256_add_epi32( d, vpe );
-			z = _mm256_max_epi32( x, _mm256_add_epi32( lf_shift( x, vneg, 1 ), vpe ) );
-			z = _mm256_max_epi32( z, _mm256_add_epi32( lf_shift( z, vneg, 2 ), vpe2 ) );
-			z = _mm256_max_epi32( z, _mm256_add_epi32( lf_shift( z, vneg, 4 ), vpe4 ) );
-			h = _mm256_max_epi32( _mm256_add_epi32( _mm256_set1_epi32( hc ), lanepe ), lf_shift( z, vneg, 1 ) );
-			{
-				int z7 = _mm256_extract_epi32( z, 7 ), hn = hc + 8*pe;
-				hc = z7 > hn ? z7 : hn;
-			}
-
-			gh = _mm256_add_epi32( h, vpen );
-			hgt = _mm256_cmpgt_epi32( gh, d );
-			wm = _mm256_blendv_epi8( d, gh, hgt );
-			gv = _mm256_add_epi32( m, vpen );
-			vgt = _mm256_cmpgt_epi32( gv, wm );
-			wm = _mm256_blendv_epi8( wm, gv, vgt );
-			_mm256_storeu_si256( (__m256i *)( mv + j0 ), _mm256_add_epi32( _mm256_max_epi32( m, d ), vpe ) );
-
-			_mm256_storeu_si256( (__m256i *)( wrow + j0 ), wm );
-			vmax = _mm256_max_epi32( vmax, b == nb-1 ? _mm256_blendv_epi8( vneg, wm, lastmask ) : wm );
-
-			stop = _mm256_cmpgt_epi32( vthr, wm );
-			kind = _mm256_and_si256( hgt, one );
-			kind = _mm256_blendv_epi8( kind, two, vgt );
-			kind = _mm256_blendv_epi8( kind, three, stop );
-			wm = _mm256_max_epi32( wm, vthr );
-			_mm256_storeu_si256( (__m256i *)( cw + j0 ),
-			                     _mm256_add_epi32( _mm256_loadu_si256( (const __m256i *)( pr + j0 ) ), wm ) );
-			k16 = _mm_packs_epi32( _mm256_castsi256_si128( kind ), _mm256_extracti128_si256( kind, 1 ) );
-			_mm_storel_epi64( (__m128i *)( ck + j0 ), _mm_packs_epi16( k16, k16 ) );
+			__m128i ka = lf_ablock( 1 + 8*b, pw, mv, wrow, cw, pr, kx, kp, &cm, &vmax, lastmask, 0, vpen, vpe, vthr, vneg );
+			__m128i kb = lf_ablock( 9 + 8*b, pw, mv, wrow, cw, pr, kx, kp, &cm, &vmax, lastmask, 0, vpen, vpe, vthr, vneg );
+			_mm_storeu_si128( (__m128i *)( ck + 1 + 8*b ), _mm_packs_epi16( ka, kb ) );
+		}
+		for( ; b<nb; b++ )
+		{
+			__m128i ka = lf_ablock( 1 + 8*b, pw, mv, wrow, cw, pr, kx, kp, &cm, &vmax, lastmask, b == nb-1, vpen, vpe, vthr, vneg );
+			_mm_storel_epi64( (__m128i *)( ck + 1 + 8*b ), _mm_packs_epi16( ka, ka ) );
 		}
 		cw[0] = w->amino_int[(unsigned char)seq2[0]][(unsigned char)seq1[i]];   /* initverticalw[i] */
 		{

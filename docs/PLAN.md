@@ -1110,7 +1110,15 @@ old -> new, CPU seconds (median):
 | ITS-like DNA, L-INS-i | 182.1 -> 178.5 | | 180.7 |
 
 Identical on the Pi (ITS, BB30013, corpus checked cell by cell) and under
-qemu (corpus checked, 1600 edge cases, gcc and clang).  Clang (cross,
+qemu (corpus checked, 1600 edge cases, gcc and clang).
+
+The AVX2 fill had the same scalar carry (extract and broadcast every 8
+cells); the same rewrite there, the prefix maximum by byte shifts within
+each 128-bit half and one vpermd for the upper half.  i9-13900K, pinned
+to a P-core, CPU seconds (median): ITS-like L-INS-1 2.58 -> 1.85, BB30013
+L-INS-1 1.00 -> 0.87, BB30013 L-INS-i 4.67 -> 4.54; the fork 1.90 against
+1.99 on ITS-like L-INS-1 measured side by side (E-cores busy).  Selects as
+and/xor instead of vpblendvb (as the fork): no gain.  Clang (cross,
 `--target=aarch64-linux-gnu`, linked with the gcc cross linker) is also
 identical; its scalar code is faster than gcc's (NEON off: 34.8 against
 37.7 s on ITS L-INS-1).
