@@ -38,11 +38,10 @@ jobs:
         # the all-pairs local DP takes a vector fill (AVX2 if the CPU has
         # it, NEON on arm64): run the plain fill too, and the vector fill
         # against it cell by cell
-        if: matrix.os != 'macos-15'
         run: |
           set -o pipefail
-          CMAFFT_NOSIMD=1 tests/run_tests.sh -k "$(cat tests/supported_cases)" build/cmafft-compat | tail -1
-          CMAFFT_LFILL_CHECK=1 tests/run_tests.sh -k "$(cat tests/supported_cases)" build/cmafft-compat | tail -1
+          CMAFFT_NOSIMD=1 tests/run_tests.sh -k "$(cat tests/supported_cases)" build/imafft-quirks | tail -1
+          CMAFFT_LFILL_CHECK=1 tests/run_tests.sh -k "$(cat tests/supported_cases)" build/imafft-quirks | tail -1
       - uses: actions/upload-artifact@v6
         if: always()
         with:
