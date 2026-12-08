@@ -65,6 +65,11 @@ OPTION_SETS["m3"] = OPTION_SETS["m1"] + [
     ["--gop", "-1.0"], ["--gep", "0.3"], ["--gexp", "-0.05"],
     ["--gep", "1.0"],   # negative pair scores: stale/crashing guide trees upstream
 ]
+# local/genaf gap parameters of either sign (a positive --lop once broke the vector fill)
+OPTION_SETS["m3gap"] = OPTION_SETS["m3"] + [
+    ["--lop", "1.0"], ["--lop", "0.5"], ["--lop", "0"], ["--lop", "-0.5"], ["--lexp", "0.1"], ["--lexp", "0"],
+    ["--lep", "-0.2"], ["--lep", "0"],
+]
 # milestone 4: --adjustdirection*, --anysymbol/--preservecase, --auto (with M3 options)
 OPTION_SETS["m4dir"] = OPTION_SETS["m3"] + [["--localpair"], ["--globalpair"], ["--maxiterate", "2"],
                                            ["--anysymbol"], ["--preservecase"]]
@@ -159,6 +164,8 @@ FORCED = {
     "m4auto": [["--auto"]],
     "m11profilepair": [[p] + it for p in ["--localpair", "--globalpair", "--genafpair"]
                        for it in [[], ["--maxiterate", "1000"], ["--maxiterate", "2"]]],
+    "m3gap": [[p] + it for p in ["--localpair", "--localpair", "--genafpair"]
+              for it in [[], ["--maxiterate", "1000"], ["--maxiterate", "2"]]],
     "m3": [[p] + it for p in ["--localpair", "--globalpair", "--genafpair"]
            for it in [[], ["--maxiterate", "1000"], ["--maxiterate", "2"], ["--maxiterate", "16"]]],
     "m2": [["--maxiterate", "1000"], ["--maxiterate", "1000"], ["--maxiterate", "2"],

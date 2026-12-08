@@ -133,7 +133,7 @@ unit: $(UNIT)
 # only imafft runs after the first time; cases over QUICKMAX residues are
 # skipped, the long tail of big refinement cases), one set threaded.  Narrow it to
 # the feature at hand, e.g.  make quick QUICKSETS=m4add QUICKK=add
-QUICKSETS ?= m1 m2 m3 m4add m4frag m4dir m4any m4auto m5 m8large m8retree m8treeout m8aamatrix m8addpair m8fragpair m8mapout m10merge m10largeadd m10unalign m11profile m11profilepair
+QUICKSETS ?= m1 m2 m3 m3gap m4add m4frag m4dir m4any m4auto m5 m8large m8retree m8treeout m8aamatrix m8addpair m8fragpair m8mapout m10merge m10largeadd m10unalign m11profile m11profilepair
 QUICKN ?= 30
 QUICKK ?= .
 QUICKMAX ?= 20000

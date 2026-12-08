@@ -45,6 +45,8 @@ linsi_d_small         | --localpair --maxiterate 1000 $D/d_small.fa
 dups_linsi_d          | --localpair --maxiterate 1000 $D/d_dups.fa
 dups_ginsi_p          | --globalpair --maxiterate 1000 $D/p_dups.fa
 dups_lins1_p          | --localpair $D/p_dups.fa
+lop_pos_lins1_p       | --lop 1 --localpair $D/p_dups.fa
+lop_pos_linsi_d       | --lop 0.5 --localpair --maxiterate 1000 $D/d_dups.fa
 ginsi_d_small         | --globalpair --maxiterate 1000 $D/d_small.fa
 auto_d_med            | --auto $D/d_med.fa
 kimura_d_small        | --kimura 1 $D/d_small.fa

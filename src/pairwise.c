@@ -685,7 +685,9 @@ static double local_align( pw_ws *w, const scoring *sc, double scoreoffset, char
 #ifdef LFILL_SIMD
 	{
 		int thr, imax;
-		if( cmafft_simd() && local_int_params( w, sc, scoreoffset, lgth1, lgth2, &thr ) )
+		/* pen > 0: the fill's prefix max would also offer the diagonal cell
+		 * itself as a gap origin (upstream's running max excludes it) */
+		if( cmafft_simd() && sc->penalty <= 0 && local_int_params( w, sc, scoreoffset, lgth1, lgth2, &thr ) )
 		{
 			if( !w->lf ) w->lf = xcalloc( 1, sizeof( lfill ) );
 			lfill_simd( w, w->lf, sc, thr, seq1, seq2, &endali, &endalj, &imax );

@@ -1,3 +1,5 @@
 gep_unequal_refine_d	--gep 1.0 --retree 1 --globalpair --unalignlevel 0 --maxiterate 2 $D/gep_unequal.fa
 large_iter_keeplen_p	--large --maxiterate 2 --keeplength --add $D/prof_small.aln $D/add_base.aln
 gep_addprofile_stale_d	--lop -3.0 --gep 1.0 --globalpair --maxiterate 1000 --addprofile $D/gep_prof_add.fa $D/gep_prof_base.fa
+lop_pos_lins1_p	--lop 1 --localpair $D/p_dups.fa
+lop_pos_linsi_d	--lop 0.5 --localpair --maxiterate 1000 $D/d_dups.fa

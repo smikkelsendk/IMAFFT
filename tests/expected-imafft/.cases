@@ -159,3 +159,5 @@ strict_merge_notbranch	--bl 30 --gep 0.3 --merge $D/strict/merge_notbranch.tab $
 strict_aamatrix_missing	--aamatrix $D/strict/no_such_matrix.txt $D/p_small.fa
 strict_aamatrix_short	--aamatrix $D/strict/aamtx_short.txt $D/p_small.fa
 strict_aamatrix_asym	--aamatrix $D/strict/aamtx_asym.txt $D/p_small.fa
+lop_pos_lins1_p	--lop 1 --localpair $D/p_dups.fa
+lop_pos_linsi_d	--lop 0.5 --localpair --maxiterate 1000 $D/d_dups.fa

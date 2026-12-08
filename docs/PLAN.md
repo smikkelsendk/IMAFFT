@@ -1123,6 +1123,14 @@ and/xor instead of vpblendvb (as the fork): no gain.  Clang (cross,
 identical; its scalar code is faster than gcc's (NEON off: 34.8 against
 37.7 s on ITS L-INS-1).
 
+Code review (2026-12-08) found that a positive local gap-open penalty
+(`--lop 1`, `--lop 0.5`) changed the output on the vector path: the prefix
+maximum also offers the diagonal cell itself (t = j-1) as a gap origin,
+which upstream's running max leaves out; harmless while pen <= 0 (d + pen
+<= d, ties need >).  Positive penalties now take the plain integer fill.
+New corpus cases lop_pos_lins1_p / lop_pos_linsi_d (169 total) and fuzz
+set m3gap (local gap parameters of either sign).
+
 ### Lessons for M2+
 
 - Differential tests that link upstream's objects and simulate whole runs
