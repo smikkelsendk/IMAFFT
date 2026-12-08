@@ -407,7 +407,7 @@ static void lfill_prep( const pw_ws *w, lfill *f, const scoring *sc, const char 
 	for( i=0; i<=lgth1; i++ )
 		if( slot[(unsigned char)seq1[i]] < 0 ) slot[(unsigned char)seq1[i]] = (short)nslot++;
 	f->prof = grow_buf( f->prof, &f->capP, (size_t)nslot * stride * sizeof( int ) );
-	f->mv = grow_buf( f->mv, &f->capR, (size_t)2 * stride * sizeof( int ) );
+	f->mv = grow_buf( f->mv, &f->capR, (size_t)4 * stride * sizeof( int ) );   /* mv, a row of wm, 2 rows for lfill_rows */
 	mv = f->mv;
 	for( i=0; i<256; i++ )
 		if( slot[i] >= 0 )
@@ -551,27 +551,67 @@ static void lfill_rows( const pw_ws *w, lfill *f, const scoring *sc, int thr, co
 #else   /* CMAFFT_SIMD_NEON */
 #define LF_LANES 4
 
+/* The horizontal state as a running maximum of u_t = W[i-1][t] - t pe:
+ *   h_j = (j-1) pe + max_{t<=j-1} u_t,
+ * the same integers as the carry above (max and + are exact, and
+ * local_int_params bounds |u_t| below 2^30).  The carry cm stays a vector
+ * (no move through a general register on the loop's critical path);
+ * kx[k] = k pe and kp[k] = k pe + pen are loads, not adds.  Two blocks
+ * per step, their 8 kinds one store. */
+static inline __attribute__(( always_inline )) int16x4_t lf_nblock( int j0, const int *pw, int *mv, int *wrow, int *cw, const int *pr,
+                                                                     const int *kx, const int *kp, int32x4_t *cm, int32x4_t *vmax,
+                                                                     uint32x4_t mask, int masked, int32x4_t vpen, int32x4_t vpe,
+                                                                     int32x4_t vthr, int32x4_t vneg )
+{
+	const int32x4_t nmin = vdupq_n_s32( INT_MIN );
+	int32x4_t d = vld1q_s32( pw + j0 - 1 ), m = vld1q_s32( mv + j0 );
+	int32x4_t u, x, hp, mp, wm, kind;
+	uint32x4_t hgt, vgt, stop;
+
+	u = vsubq_s32( d, vld1q_s32( kx + j0 - 1 ) );
+	x = vmaxq_s32( u, vextq_s32( nmin, u, 3 ) );   /* lane l gets lane l-1 */
+	x = vmaxq_s32( x, vextq_s32( nmin, x, 2 ) );
+	x = vmaxq_s32( x, *cm );
+	*cm = vdupq_laneq_s32( x, 3 );
+	hp = vaddq_s32( x, vld1q_s32( kp + j0 - 1 ) );   /* h + pen */
+
+	hgt = vcgtq_s32( hp, d );
+	wm = vmaxq_s32( d, hp );
+	mp = vaddq_s32( m, vpen );
+	vgt = vcgtq_s32( mp, wm );
+	wm = vmaxq_s32( wm, mp );
+	vst1q_s32( mv + j0, vaddq_s32( vmaxq_s32( m, d ), vpe ) );
+
+	vst1q_s32( wrow + j0, wm );
+	*vmax = vmaxq_s32( *vmax, masked ? vbslq_s32( mask, wm, vneg ) : wm );
+
+	stop = vcgtq_s32( vthr, wm );
+	kind = vandq_s32( vreinterpretq_s32_u32( hgt ), vdupq_n_s32( LK_H ) );
+	kind = vbslq_s32( vgt, vdupq_n_s32( LK_V ), kind );
+	kind = vbslq_s32( stop, vdupq_n_s32( LK_STOP ), kind );
+	wm = vmaxq_s32( wm, vthr );
+	vst1q_s32( cw + j0, vaddq_s32( vld1q_s32( pr + j0 ), wm ) );
+	return vmovn_s32( kind );
+}
+
 static void lfill_rows( const pw_ws *w, lfill *f, const scoring *sc, int thr, const char *seq1, const char *seq2,
                         const short slot[256], int *endi, int *endj, int *maxwmpt )
 {
 	const int lgth1 = f->lgth1, lgth2 = f->lgth2, stride = f->stride, nb = ( lgth2 + 3 ) / 4;
 	const int pen = sc->penalty, pe = sc->penalty_ex;
-	int i, b, maxwm = INT_MIN, endali = 0, endalj = 0;
-	int *W = f->W, *mv = f->mv, *wrow = f->mv + stride;
+	int i, b, k, maxwm = INT_MIN, endali = 0, endalj = 0;
+	int *W = f->W, *mv = f->mv, *wrow = f->mv + stride, *kx = f->mv + 2*(size_t)stride, *kp = f->mv + 3*(size_t)stride;
 	unsigned char *K = f->K;
-	const int32x4_t vpen = vdupq_n_s32( pen ), vpe = vdupq_n_s32( pe ), vpe2 = vdupq_n_s32( 2*pe );
+	const int32x4_t vpen = vdupq_n_s32( pen ), vpe = vdupq_n_s32( pe );
 	const int32x4_t vthr = vdupq_n_s32( thr ), vneg = vdupq_n_s32( LF_NEG );
-	const int32x4_t one = vdupq_n_s32( LK_H ), two = vdupq_n_s32( LK_V ), three = vdupq_n_s32( LK_STOP );
-	int32x4_t lanepe;
 	uint32x4_t lastmask;   /* lanes of the last block that are real cells */
 	{
 		int nreal = lgth2 - ( nb - 1 ) * 4, l;   /* 1..4 */
-		int lp[4];
 		unsigned int mk[4];
-		for( l=0; l<4; l++ ) { mk[l] = l < nreal ? 0xffffffffu : 0; lp[l] = l * pe; }
+		for( l=0; l<4; l++ ) mk[l] = l < nreal ? 0xffffffffu : 0;
 		lastmask = vld1q_u32( mk );
-		lanepe = vld1q_s32( lp );
 	}
+	for( k=0; k<stride; k++ ) { kx[k] = k * pe; kp[k] = k * pe + pen; }
 
 	for( i=1; i<=lgth1; i++ )
 	{
@@ -579,48 +619,20 @@ static void lfill_rows( const pw_ws *w, lfill *f, const scoring *sc, int thr, co
 		int *cw = W + (size_t)i * stride;
 		unsigned char *ck = K + (size_t)i * stride;
 		const int *pr = f->prof + (size_t)slot[(unsigned char)seq1[i]] * stride;
-		int hc = pw[0];
-		int32x4_t vmax = vneg;
+		int32x4_t vmax = vneg, cm = vdupq_n_s32( INT_MIN );
 
-		for( b=0; b<nb; b++ )
+		/* blocks 0 .. nb-2 in pairs, then the rest; the last one masked */
+		for( b=0; b+2<nb; b+=2 )
 		{
-			int j0 = 1 + 4*b;
-			int32x4_t d = vld1q_s32( pw + j0 - 1 ), m = vld1q_s32( mv + j0 );
-			int32x4_t x, z, h, wm, kind;
-			uint32x4_t hgt, vgt, stop;
-			int16x4_t k16;
-			uint32_t k4;
-
-			/* vextq_s32( fill, v, 4-n ): lane l gets lane l-n of v */
-			x = vaddq_s32( d, vpe );
-			z = vmaxq_s32( x, vaddq_s32( vextq_s32( vneg, x, 3 ), vpe ) );
-			z = vmaxq_s32( z, vaddq_s32( vextq_s32( vneg, z, 2 ), vpe2 ) );
-			h = vmaxq_s32( vaddq_s32( vdupq_n_s32( hc ), lanepe ), vextq_s32( vneg, z, 3 ) );
-			{
-				int z3 = vgetq_lane_s32( z, 3 ), hn = hc + 4*pe;
-				hc = z3 > hn ? z3 : hn;
-			}
-
-			x = vaddq_s32( h, vpen );
-			hgt = vcgtq_s32( x, d );
-			wm = vbslq_s32( hgt, x, d );
-			x = vaddq_s32( m, vpen );
-			vgt = vcgtq_s32( x, wm );
-			wm = vbslq_s32( vgt, x, wm );
-			vst1q_s32( mv + j0, vaddq_s32( vmaxq_s32( m, d ), vpe ) );
-
-			vst1q_s32( wrow + j0, wm );
-			vmax = vmaxq_s32( vmax, b == nb-1 ? vbslq_s32( lastmask, wm, vneg ) : wm );
-
-			stop = vcgtq_s32( vthr, wm );
-			kind = vandq_s32( vreinterpretq_s32_u32( hgt ), one );
-			kind = vbslq_s32( vgt, two, kind );
-			kind = vbslq_s32( stop, three, kind );
-			wm = vmaxq_s32( wm, vthr );
-			vst1q_s32( cw + j0, vaddq_s32( vld1q_s32( pr + j0 ), wm ) );
-			k16 = vmovn_s32( kind );
-			k4 = vget_lane_u32( vreinterpret_u32_s8( vmovn_s16( vcombine_s16( k16, k16 ) ) ), 0 );
-			memcpy( ck + j0, &k4, 4 );
+			int16x4_t ka = lf_nblock( 1 + 4*b, pw, mv, wrow, cw, pr, kx, kp, &cm, &vmax, lastmask, 0, vpen, vpe, vthr, vneg );
+			int16x4_t kb = lf_nblock( 5 + 4*b, pw, mv, wrow, cw, pr, kx, kp, &cm, &vmax, lastmask, 0, vpen, vpe, vthr, vneg );
+			vst1_u8( ck + 1 + 4*b, vreinterpret_u8_s8( vmovn_s16( vcombine_s16( ka, kb ) ) ) );
+		}
+		for( ; b<nb; b++ )
+		{
+			int16x4_t ka = lf_nblock( 1 + 4*b, pw, mv, wrow, cw, pr, kx, kp, &cm, &vmax, lastmask, b == nb-1, vpen, vpe, vthr, vneg );
+			uint32_t k4 = vget_lane_u32( vreinterpret_u32_s8( vmovn_s16( vcombine_s16( ka, ka ) ) ), 0 );
+			memcpy( ck + 1 + 4*b, &k4, 4 );
 		}
 		cw[0] = w->amino_int[(unsigned char)seq2[0]][(unsigned char)seq1[i]];   /* initverticalw[i] */
 		lfill_rowmax( vmaxvq_s32( vmax ), i, wrow, &maxwm, &endali, &endalj );

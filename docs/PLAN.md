@@ -1094,9 +1094,26 @@ BB30013, L-INS-1 and L-INS-i), corpus 167/167 with NEON checked and off:
 | BB30013, L-INS-i | 58.9 | 21.5 | 30.5 | 21.2 |
 | ITS-like DNA, L-INS-i | 541.1 | 180.7 | 207.8 | 189.9 |
 
-The fork's all-pairs fill is 13-16% faster on arm64 (on x86 ours keeps
-up); the ITS L-INS-i gap is mostly that.  Possibly narrower lanes (16-bit,
-8 per vector) where the scores allow; not tried.
+The fork's all-pairs fill was 13-16% faster on arm64 (same 4 x 32-bit
+lanes).  The difference was the loop: our horizontal carry went through a
+general register every block (on the critical path).  Now the carry is a
+running maximum of W[i-1][t] - t pe kept in a vector, the offsets come from
+tables, two blocks per step with one store of their kinds, the last
+block's mask outside the loop (same integers: max and + are exact).  Pi 5,
+old -> new, CPU seconds (median):
+
+| case | gcc | clang 23 | fork |
+|---|---|---|---|
+| ITS-like DNA, L-INS-1 | 13.7 -> 10.3 | 15.8 -> 10.8 | 11.6 |
+| BB30013, L-INS-1 | 5.1 -> 4.0 | 6.1 -> 4.5 | 4.6 |
+| BB30013, L-INS-i | 21.2 -> 20.4 | 21.0 -> 19.4 | 21.5 |
+| ITS-like DNA, L-INS-i | 182.1 -> 178.5 | | 180.7 |
+
+Identical on the Pi (ITS, BB30013, corpus checked cell by cell) and under
+qemu (corpus checked, 1600 edge cases, gcc and clang).  Clang (cross,
+`--target=aarch64-linux-gnu`, linked with the gcc cross linker) is also
+identical; its scalar code is faster than gcc's (NEON off: 34.8 against
+37.7 s on ITS L-INS-1).
 
 ### Lessons for M2+
 
