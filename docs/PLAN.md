@@ -1201,3 +1201,30 @@ vector adds: slower (34.6 -> 35.0 s).  The cost is memory traffic over the
 spans (~11 MB per step, written, read, cleared).  Kept: imp_row_add skips
 the "+= 0.0" passes outside a row's span (upstream's; they change only a
 -0.0 to +0.0): 35.1 -> 34.6 s, identical output.
+
+### E-INS-i's all-pairs alignment on the vector fill (2026-12-09)
+
+genaf_align (genL__align11) is local_align plus a long gap from tbk +
+penalty_OP, tbk a running maximum along the row of Mi (row i-1) and
+largeM[j] (a column maximum).  Unrolled: at (i, j), j >= 2, tbk =
+max( C[c] for c <= j-2, W[i-1][t] for t <= max(0, j-3) ), C the column
+maxima of rows 0 .. i-2.  So per lane a prefix maximum of
+max( C[j-2], W[i-1][j-3] ), carried between blocks like the horizontal
+state and started at W[i-1][0] (harmless at j = 1, where upstream has
+-999999.9, with penalty_OP <= 0); C in two alternating rows.  Kinds as
+in the L-INS-i fill plus GK_L; the traceback replays a long gap's origin:
+tbk's value is the cell's W minus score and penalty_OP, and upstream's
+tbk keeps the first candidate equal to it (Mi before largeM at the same
+step), so the origin is the first column of row i-1 with that value or
+the first column (earliest row) of the rows above, whichever upstream
+saw first.  Integer scores, penalty and penalty_OP <= 0.  AVX2 and NEON.
+Identical output, also upstream's "sic" tbk behaviour.
+
+i9-13900K P-core, CPU s, against the pfill build: BB30013 E-INS-1 8.55 ->
+1.00, E-INS-i 11.86 -> 4.30; ITS-like E-INS-1 23.28 -> 2.72, E-INS-i 48.4
+-> 27.4.  Tests: corpus 169/169 both builds, default, NOSIMD, LFILL_CHECK;
+fuzz with LFILL_CHECK m3 m3gap m8addpair m11profilepair (200 each; two
+timeouts in check mode, L-INS-i cases, identical without the check), m3
+--thread 4.  NEON: qemu with LFILL_CHECK identical (BB30013 E-INS-1, also
+with --op 2.5 --lop -1 --lep -0.3); Pi 5 with LFILL_CHECK identical (BB30013
+and ITS, E-INS-1, E-INS-i, other penalties).

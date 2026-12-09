@@ -1178,7 +1178,7 @@ static void gentracking( const char *seq1, const char *seq2, char **r1, char **r
 	*r2 = p2;
 }
 
-static double genaf_align( pw_ws *w, const scoring *sc, char *seq1, char *seq2, int alloclen, int *off1pt, int *off2pt )
+static double genaf_align_plain( pw_ws *w, const scoring *sc, char *seq1, char *seq2, int alloclen, int *off1pt, int *off2pt )
 {
 	int i, j, lasti, lastj, lgth1, lgth2, resultlen, localstop;
 	int mpi, Mpi, *mp, *Mp, *mpjpt, *Mpjpt, *ijpipt, *ijpjpt, **ijpi, **ijpj, tbki, tbkj, endali, endalj;
@@ -1344,6 +1344,424 @@ static double genaf_align( pw_ws *w, const scoring *sc, char *seq1, char *seq2, 
 	strcpy( seq1, r1 );
 	strcpy( seq2, r2 );
 	return maxwm;
+}
+
+#ifdef LFILL_SIMD
+/* E-INS-i's all-pairs alignment (genL__align11) on the vector fill.  The
+ * recurrence is local_align's (threshold -offset) plus a long gap: from
+ * tbk + penalty_OP, tbk a running maximum along the row of two states,
+ * Mi (row i-1 up to column j-2) and largeM[j] (column j-1 down to row
+ * i-2).  So at cell (i, j), j >= 2,
+ *   tbk = max( C[c] for c <= j-2, W[i-1][t] for t <= max(0, j-3) ),
+ * C[c] the column maximum of rows 0 .. i-2: per lane j the prefix maximum
+ * of max( C[j-2], W[i-1][j-3] ), carried between blocks and started at
+ * W[i-1][0] (at j = 1 upstream's tbk is -999999.9; W[i-1][0] + penalty_OP
+ * cannot beat the diagonal W[i-1][0] there, penalty_OP <= 0).  Kinds are
+ * kept as for local_align; the traceback replays a long gap's origin: tbk
+ * is the first of upstream's candidates (Mi, then largeM[j], step by
+ * step) equal to its value, which the cell's value gives.  The C rows
+ * alternate between two buffers; W starts 8 cells into f->W and the two
+ * cells before each row are -2^29 (the loads at W[i-1][j-3]). */
+enum { GK_L = 4 };
+#define GA_PAD 8
+
+static int genaf_ok( const pw_ws *w, const scoring *sc, int lgth1, int lgth2 )
+{
+	long long bound, thr = -(long long)sc->offset;
+	if( !w->amino_int || sc->penalty > 0 || sc->penalty_OP > 0 || lgth1 < 1 || lgth2 < 1 ) return 0;
+	if( w->maxabs + llabs( thr ) + abs( sc->penalty_OP ) + abs( sc->penalty ) >= 900000 ) return 0;   /* above -999999.9 */
+	bound = (long long)( lgth1 + lgth2 + 2 ) * ( w->maxabs + abs( sc->penalty ) + abs( sc->penalty_ex ) + llabs( thr ) + abs( sc->penalty_OP ) );
+	return bound < ( 1LL << 29 );
+}
+
+static void genaf_prep( const pw_ws *w, lfill *f, const scoring *sc, const char *seq1, const char *seq2, short slot[256] )
+{
+	const int nl = LF_LANES;
+	int lgth1 = (int)strlen( seq1 ), lgth2 = (int)strlen( seq2 );
+	int stride = ( lgth2 + 1 + nl - 1 ) / nl * nl + nl;
+	int i, j, nslot = 0, *W, *mv, *la, *lb;
+
+	f->stride = stride; f->lgth1 = lgth1; f->lgth2 = lgth2; f->pen_ex = sc->penalty_ex;
+	f->W = grow_buf( f->W, &f->capW, ( (size_t)( lgth1 + 1 ) * stride + GA_PAD ) * sizeof( int ) );
+	f->K = grow_buf( f->K, &f->capK, (size_t)( lgth1 + 1 ) * stride );
+	W = f->W + GA_PAD;
+	for( i=0; i<GA_PAD; i++ ) f->W[i] = LF_NEG;
+	for( i=0; i<=lgth1; i++ ) W[(size_t)i*stride+stride-2] = W[(size_t)i*stride+stride-1] = LF_NEG;
+
+	memset( slot, -1, 256 * sizeof( short ) );
+	for( i=0; i<=lgth1; i++ )
+		if( slot[(unsigned char)seq1[i]] < 0 ) slot[(unsigned char)seq1[i]] = (short)nslot++;
+	f->prof = grow_buf( f->prof, &f->capP, (size_t)nslot * stride * sizeof( int ) );
+	f->mv = grow_buf( f->mv, &f->capR, (size_t)6 * stride * sizeof( int ) );   /* mv, wm row, kx, kp, 2 C rows */
+	mv = f->mv; la = mv + 4*(size_t)stride; lb = mv + 5*(size_t)stride;
+	for( i=0; i<256; i++ )
+		if( slot[i] >= 0 )
+		{
+			int *pr = f->prof + (size_t)slot[i] * stride;
+			const int *row = w->amino_int[i];
+			for( j=0; j<lgth2; j++ ) pr[j] = row[(unsigned char)seq2[j]];
+			for( j=lgth2; j<stride; j++ ) pr[j] = 0;
+		}
+	{
+		const int *pr = f->prof + (size_t)slot[(unsigned char)seq1[0]] * stride;
+		for( j=0; j<lgth2; j++ ) W[j] = pr[j];
+		for( j=lgth2; j<stride-2; j++ ) W[j] = LF_NEG;
+		f->w0raw = W[0];
+		for( j=1; j<=lgth2; j++ ) mv[j] = la[j] = W[j-1];   /* m[j], largeM[j] */
+		for( j=lgth2+1; j<stride; j++ ) mv[j] = la[j] = LF_NEG;
+		mv[0] = la[0] = lb[0] = LF_NEG;
+		W[0] = w->amino_int[(unsigned char)seq2[0]][(unsigned char)seq1[0]];
+	}
+}
+
+#ifdef CMAFFT_SIMD_X86
+/* lf_ablock plus the long gap (la: C of this row, lb: the next row's) */
+__attribute__(( target( "avx2" ), always_inline ))
+static inline __m128i ga_ablock( int j0, const int *pw, int *mv, int *wrow, int *cw, const int *pr,
+                                 const int *kx, const int *kp, const int *la, int *lb, __m256i *cm, __m256i *tc,
+                                 __m256i *vmax, __m256i mask, int masked, __m256i vpen, __m256i vpe,
+                                 __m256i vop, __m256i vthr, __m256i vneg )
+{
+	const __m256i nmin = _mm256_set1_epi32( INT_MIN );
+	const __m256i fill1 = _mm256_setr_epi32( INT_MIN, 0, 0, 0, INT_MIN, 0, 0, 0 );
+	const __m256i fill2 = _mm256_setr_epi32( INT_MIN, INT_MIN, 0, 0, INT_MIN, INT_MIN, 0, 0 );
+	const __m256i i3 = _mm256_set1_epi32( 3 ), i7 = _mm256_set1_epi32( 7 );
+	__m256i d = _mm256_loadu_si256( (const __m256i *)( pw + j0 - 1 ) );
+	__m256i m = _mm256_loadu_si256( (const __m256i *)( mv + j0 ) );
+	__m256i u, x, q, hp, mp, tg, wm, hgt, vgt, lgt, stop, kind;
+
+	u = _mm256_sub_epi32( d, _mm256_loadu_si256( (const __m256i *)( kx + j0 - 1 ) ) );
+	x = _mm256_max_epi32( u, _mm256_or_si256( _mm256_bslli_epi128( u, 4 ), fill1 ) );
+	x = _mm256_max_epi32( x, _mm256_or_si256( _mm256_bslli_epi128( x, 8 ), fill2 ) );
+	x = _mm256_max_epi32( x, _mm256_blend_epi32( nmin, _mm256_permutevar8x32_epi32( x, i3 ), 0xf0 ) );
+	x = _mm256_max_epi32( x, *cm );
+	*cm = _mm256_permutevar8x32_epi32( x, i7 );
+	hp = _mm256_add_epi32( x, _mm256_loadu_si256( (const __m256i *)( kp + j0 - 1 ) ) );   /* h + pen */
+
+	q = _mm256_max_epi32( _mm256_loadu_si256( (const __m256i *)( la + j0 - 1 ) ),
+	                      _mm256_loadu_si256( (const __m256i *)( pw + j0 - 3 ) ) );
+	q = _mm256_max_epi32( q, _mm256_or_si256( _mm256_bslli_epi128( q, 4 ), fill1 ) );
+	q = _mm256_max_epi32( q, _mm256_or_si256( _mm256_bslli_epi128( q, 8 ), fill2 ) );
+	q = _mm256_max_epi32( q, _mm256_blend_epi32( nmin, _mm256_permutevar8x32_epi32( q, i3 ), 0xf0 ) );
+	q = _mm256_max_epi32( q, *tc );
+	*tc = _mm256_permutevar8x32_epi32( q, i7 );
+	tg = _mm256_add_epi32( q, vop );   /* tbk + penalty_OP */
+
+	hgt = _mm256_cmpgt_epi32( hp, d );
+	wm = _mm256_max_epi32( d, hp );
+	mp = _mm256_add_epi32( m, vpen );
+	vgt = _mm256_cmpgt_epi32( mp, wm );
+	wm = _mm256_max_epi32( wm, mp );
+	lgt = _mm256_cmpgt_epi32( tg, wm );
+	wm = _mm256_max_epi32( wm, tg );
+	_mm256_storeu_si256( (__m256i *)( mv + j0 ), _mm256_add_epi32( _mm256_max_epi32( m, d ), vpe ) );
+	_mm256_storeu_si256( (__m256i *)( lb + j0 ),
+	                     _mm256_max_epi32( _mm256_loadu_si256( (const __m256i *)( la + j0 ) ), d ) );
+
+	_mm256_storeu_si256( (__m256i *)( wrow + j0 ), wm );
+	*vmax = _mm256_max_epi32( *vmax, masked ? _mm256_blendv_epi8( vneg, wm, mask ) : wm );
+
+	stop = _mm256_cmpgt_epi32( vthr, wm );
+	kind = _mm256_and_si256( hgt, _mm256_set1_epi32( LK_H ) );
+	kind = _mm256_blendv_epi8( kind, _mm256_set1_epi32( LK_V ), vgt );
+	kind = _mm256_blendv_epi8( kind, _mm256_set1_epi32( GK_L ), lgt );
+	kind = _mm256_blendv_epi8( kind, _mm256_set1_epi32( LK_STOP ), stop );
+	wm = _mm256_max_epi32( wm, vthr );
+	_mm256_storeu_si256( (__m256i *)( cw + j0 ),
+	                     _mm256_add_epi32( _mm256_loadu_si256( (const __m256i *)( pr + j0 ) ), wm ) );
+	return _mm_packs_epi32( _mm256_castsi256_si128( kind ), _mm256_extracti128_si256( kind, 1 ) );
+}
+
+__attribute__(( target( "avx2" ) ))
+static void genaf_rows( const pw_ws *w, lfill *f, const scoring *sc, const char *seq1, const char *seq2,
+                        const short slot[256], int *endi, int *endj, int *maxwmpt )
+{
+	const int lgth1 = f->lgth1, lgth2 = f->lgth2, stride = f->stride, nb = ( lgth2 + 7 ) / 8;
+	const int pen = sc->penalty, pe = sc->penalty_ex;
+	int i, b, k, maxwm = INT_MIN, endali = 0, endalj = 0;
+	int *W = f->W + GA_PAD, *mv = f->mv, *wrow = f->mv + stride, *kx = f->mv + 2*(size_t)stride, *kp = f->mv + 3*(size_t)stride;
+	int *la = f->mv + 4*(size_t)stride, *lb = f->mv + 5*(size_t)stride;
+	unsigned char *K = f->K;
+	const __m256i vpen = _mm256_set1_epi32( pen ), vpe = _mm256_set1_epi32( pe ), vop = _mm256_set1_epi32( sc->penalty_OP );
+	const __m256i vthr = _mm256_set1_epi32( -sc->offset ), vneg = _mm256_set1_epi32( LF_NEG );
+	__m256i lastmask;
+	{
+		int nreal = lgth2 - ( nb - 1 ) * 8, l, mk[8];
+		for( l=0; l<8; l++ ) mk[l] = l < nreal ? -1 : 0;
+		lastmask = _mm256_loadu_si256( (const __m256i *)mk );
+	}
+	for( k=0; k<stride; k++ ) { kx[k] = k * pe; kp[k] = k * pe + pen; }
+
+	for( i=1; i<=lgth1; i++ )
+	{
+		const int *pw = W + (size_t)( i-1 ) * stride;
+		int *cw = W + (size_t)i * stride, *tmp;
+		unsigned char *ck = K + (size_t)i * stride;
+		const int *pr = f->prof + (size_t)slot[(unsigned char)seq1[i]] * stride;
+		__m256i vmax = vneg, cm = _mm256_set1_epi32( INT_MIN ), tc = _mm256_set1_epi32( pw[0] );
+
+		for( b=0; b+2<nb; b+=2 )
+		{
+			__m128i ka = ga_ablock( 1 + 8*b, pw, mv, wrow, cw, pr, kx, kp, la, lb, &cm, &tc, &vmax, lastmask, 0, vpen, vpe, vop, vthr, vneg );
+			__m128i kb = ga_ablock( 9 + 8*b, pw, mv, wrow, cw, pr, kx, kp, la, lb, &cm, &tc, &vmax, lastmask, 0, vpen, vpe, vop, vthr, vneg );
+			_mm_storeu_si128( (__m128i *)( ck + 1 + 8*b ), _mm_packs_epi16( ka, kb ) );
+		}
+		for( ; b<nb; b++ )
+		{
+			__m128i ka = ga_ablock( 1 + 8*b, pw, mv, wrow, cw, pr, kx, kp, la, lb, &cm, &tc, &vmax, lastmask, b == nb-1, vpen, vpe, vop, vthr, vneg );
+			_mm_storel_epi64( (__m128i *)( ck + 1 + 8*b ), _mm_packs_epi16( ka, ka ) );
+		}
+		cw[0] = w->amino_int[(unsigned char)seq2[0]][(unsigned char)seq1[i]];   /* initverticalw[i] */
+		tmp = la; la = lb; lb = tmp;
+		{
+			__m128i h4 = _mm_max_epi32( _mm256_castsi256_si128( vmax ), _mm256_extracti128_si256( vmax, 1 ) );
+			h4 = _mm_max_epi32( h4, _mm_shuffle_epi32( h4, 0x4e ) );
+			h4 = _mm_max_epi32( h4, _mm_shuffle_epi32( h4, 0xb1 ) );
+			lfill_rowmax( _mm_cvtsi128_si32( h4 ), i, wrow, &maxwm, &endali, &endalj );
+		}
+	}
+	*endi = endali; *endj = endalj; *maxwmpt = maxwm;
+}
+
+#else   /* CMAFFT_SIMD_NEON */
+static inline __attribute__(( always_inline )) int16x4_t ga_nblock( int j0, const int *pw, int *mv, int *wrow, int *cw, const int *pr,
+                                                                     const int *kx, const int *kp, const int *la, int *lb,
+                                                                     int32x4_t *cm, int32x4_t *tc, int32x4_t *vmax,
+                                                                     uint32x4_t mask, int masked, int32x4_t vpen, int32x4_t vpe,
+                                                                     int32x4_t vop, int32x4_t vthr, int32x4_t vneg )
+{
+	const int32x4_t nmin = vdupq_n_s32( INT_MIN );
+	int32x4_t d = vld1q_s32( pw + j0 - 1 ), m = vld1q_s32( mv + j0 );
+	int32x4_t u, x, q, hp, mp, tg, wm, kind;
+	uint32x4_t hgt, vgt, lgt, stop;
+
+	u = vsubq_s32( d, vld1q_s32( kx + j0 - 1 ) );
+	x = vmaxq_s32( u, vextq_s32( nmin, u, 3 ) );
+	x = vmaxq_s32( x, vextq_s32( nmin, x, 2 ) );
+	x = vmaxq_s32( x, *cm );
+	*cm = vdupq_laneq_s32( x, 3 );
+	hp = vaddq_s32( x, vld1q_s32( kp + j0 - 1 ) );
+
+	q = vmaxq_s32( vld1q_s32( la + j0 - 1 ), vld1q_s32( pw + j0 - 3 ) );
+	q = vmaxq_s32( q, vextq_s32( nmin, q, 3 ) );
+	q = vmaxq_s32( q, vextq_s32( nmin, q, 2 ) );
+	q = vmaxq_s32( q, *tc );
+	*tc = vdupq_laneq_s32( q, 3 );
+	tg = vaddq_s32( q, vop );
+
+	hgt = vcgtq_s32( hp, d );
+	wm = vmaxq_s32( d, hp );
+	mp = vaddq_s32( m, vpen );
+	vgt = vcgtq_s32( mp, wm );
+	wm = vmaxq_s32( wm, mp );
+	lgt = vcgtq_s32( tg, wm );
+	wm = vmaxq_s32( wm, tg );
+	vst1q_s32( mv + j0, vaddq_s32( vmaxq_s32( m, d ), vpe ) );
+	vst1q_s32( lb + j0, vmaxq_s32( vld1q_s32( la + j0 ), d ) );
+
+	vst1q_s32( wrow + j0, wm );
+	*vmax = vmaxq_s32( *vmax, masked ? vbslq_s32( mask, wm, vneg ) : wm );
+
+	stop = vcgtq_s32( vthr, wm );
+	kind = vandq_s32( vreinterpretq_s32_u32( hgt ), vdupq_n_s32( LK_H ) );
+	kind = vbslq_s32( vgt, vdupq_n_s32( LK_V ), kind );
+	kind = vbslq_s32( lgt, vdupq_n_s32( GK_L ), kind );
+	kind = vbslq_s32( stop, vdupq_n_s32( LK_STOP ), kind );
+	wm = vmaxq_s32( wm, vthr );
+	vst1q_s32( cw + j0, vaddq_s32( vld1q_s32( pr + j0 ), wm ) );
+	return vmovn_s32( kind );
+}
+
+static void genaf_rows( const pw_ws *w, lfill *f, const scoring *sc, const char *seq1, const char *seq2,
+                        const short slot[256], int *endi, int *endj, int *maxwmpt )
+{
+	const int lgth1 = f->lgth1, lgth2 = f->lgth2, stride = f->stride, nb = ( lgth2 + 3 ) / 4;
+	const int pen = sc->penalty, pe = sc->penalty_ex;
+	int i, b, k, maxwm = INT_MIN, endali = 0, endalj = 0;
+	int *W = f->W + GA_PAD, *mv = f->mv, *wrow = f->mv + stride, *kx = f->mv + 2*(size_t)stride, *kp = f->mv + 3*(size_t)stride;
+	int *la = f->mv + 4*(size_t)stride, *lb = f->mv + 5*(size_t)stride;
+	unsigned char *K = f->K;
+	const int32x4_t vpen = vdupq_n_s32( pen ), vpe = vdupq_n_s32( pe ), vop = vdupq_n_s32( sc->penalty_OP );
+	const int32x4_t vthr = vdupq_n_s32( -sc->offset ), vneg = vdupq_n_s32( LF_NEG );
+	uint32x4_t lastmask;
+	{
+		int nreal = lgth2 - ( nb - 1 ) * 4, l;
+		unsigned int mk[4];
+		for( l=0; l<4; l++ ) mk[l] = l < nreal ? 0xffffffffu : 0;
+		lastmask = vld1q_u32( mk );
+	}
+	for( k=0; k<stride; k++ ) { kx[k] = k * pe; kp[k] = k * pe + pen; }
+
+	for( i=1; i<=lgth1; i++ )
+	{
+		const int *pw = W + (size_t)( i-1 ) * stride;
+		int *cw = W + (size_t)i * stride, *tmp;
+		unsigned char *ck = K + (size_t)i * stride;
+		const int *pr = f->prof + (size_t)slot[(unsigned char)seq1[i]] * stride;
+		int32x4_t vmax = vneg, cm = vdupq_n_s32( INT_MIN ), tc = vdupq_n_s32( pw[0] );
+
+		for( b=0; b+2<nb; b+=2 )
+		{
+			int16x4_t ka = ga_nblock( 1 + 4*b, pw, mv, wrow, cw, pr, kx, kp, la, lb, &cm, &tc, &vmax, lastmask, 0, vpen, vpe, vop, vthr, vneg );
+			int16x4_t kb = ga_nblock( 5 + 4*b, pw, mv, wrow, cw, pr, kx, kp, la, lb, &cm, &tc, &vmax, lastmask, 0, vpen, vpe, vop, vthr, vneg );
+			vst1_u8( ck + 1 + 4*b, vreinterpret_u8_s8( vmovn_s16( vcombine_s16( ka, kb ) ) ) );
+		}
+		for( ; b<nb; b++ )
+		{
+			int16x4_t ka = ga_nblock( 1 + 4*b, pw, mv, wrow, cw, pr, kx, kp, la, lb, &cm, &tc, &vmax, lastmask, b == nb-1, vpen, vpe, vop, vthr, vneg );
+			uint32_t k4 = vget_lane_u32( vreinterpret_u32_s8( vmovn_s16( vcombine_s16( ka, ka ) ) ), 0 );
+			memcpy( ck + 1 + 4*b, &k4, 4 );
+		}
+		cw[0] = w->amino_int[(unsigned char)seq2[0]][(unsigned char)seq1[i]];
+		tmp = la; la = lb; lb = tmp;
+		lfill_rowmax( vmaxvq_s32( vmax ), i, wrow, &maxwm, &endali, &endalj );
+	}
+	*endi = endali; *endj = endalj; *maxwmpt = maxwm;
+}
+#endif
+
+/* genaf_align_plain's (ijpi, ijpj) at cell (i, j), i, j >= 1, not a stop */
+static void genaf_origin( const pw_ws *w, const lfill *f, const scoring *sc, const char *seq1, const char *seq2,
+                          int i, int j, int *oi, int *oj )
+{
+	const int stride = f->stride, pe = f->pen_ex;
+	const int *W = f->W + GA_PAD, *pw = W + (size_t)( i-1 ) * stride;
+	switch( f->K[(size_t)i*stride+j] )
+	{
+		case LK_DIAG: *oi = i-1; *oj = j-1; return;
+		case LK_H:
+		{
+			int jj, mi = pw[0], mpi = 0;
+			for( jj=1; jj<j; jj++ )
+			{
+				if( pw[jj-1] > mi ) { mi = pw[jj-1]; mpi = jj-1; }
+				mi += pe;
+			}
+			*oi = i-1; *oj = mpi;
+			return;
+		}
+		case LK_V:
+		{
+			int r, m = j == 1 ? f->w0raw : W[j-1], mp = 0;
+			for( r=1; r<i; r++ )
+			{
+				int pv = W[(size_t)(r-1)*stride+j-1];
+				if( pv > m ) { m = pv; mp = r-1; }
+				m += pe;
+			}
+			*oi = mp; *oj = j-1;
+			return;
+		}
+		default:
+		{
+			/* tbk's value, from the cell: W = tbk + penalty_OP + score */
+			int sc_ij = j < f->lgth2 ? w->amino_int[(unsigned char)seq1[i]][(unsigned char)seq2[j]] : 0;
+			int v = W[(size_t)i*stride+j] - sc_ij - sc->penalty_OP;
+			int t, tmax = j >= 3 ? j-3 : 0, a = INT_MAX, ta = -1, r, rmax = i >= 2 ? i-2 : 0, lim, bc = -1, br = -1;
+			/* Mi: the first column t of row i-1 with the value, a candidate
+			 * from step max(1, t+2) on */
+			for( t=0; t<=tmax; t++ ) if( pw[t] == v ) { ta = t; a = t ? t+2 : 1; break; }
+			/* largeM[c+1], a candidate at step c+1: before a (Mi first at
+			 * equal steps) */
+			lim = a == INT_MAX ? j-2 : ( a-2 < j-2 ? a-2 : j-2 );
+			for( r=0; r<=rmax && lim >= 0; r++ )
+			{
+				const int *row = W + (size_t)r * stride;
+				int c;
+				if( r == 0 && ( f->w0raw == v || row[0] == v ) ) { bc = 0; br = 0; break; }
+				for( c=0; c<=lim; c++ ) if( row[c] == v ) { bc = c; br = r; lim = c-1; break; }
+			}
+			if( bc >= 0 ) { *oi = br; *oj = bc; return; }
+			if( ta < 0 ) { fprintf( stderr, "genaf_origin: no origin at %d %d\n", i, j ); exit( 1 ); }
+			*oi = i-1; *oj = ta;
+			return;
+		}
+	}
+}
+
+static double genaf_simd( pw_ws *w, const scoring *sc, char *seq1, char *seq2, int alloclen, int *off1pt, int *off2pt )
+{
+	short slot[256];
+	lfill *f;
+	int endali, endalj, maxwm, lgth1 = (int)strlen( seq1 ), lgth2 = (int)strlen( seq2 );
+	int iin, jin, ifi = 0, jfi = 0, l, k, limk = lgth1 + lgth2, resultlen;
+	char *p1, *p2;
+	if( !w->lf ) w->lf = xcalloc( 1, sizeof( lfill ) );
+	f = w->lf;
+	genaf_prep( w, f, sc, seq1, seq2, slot );
+	genaf_rows( w, f, sc, seq1, seq2, slot, &endali, &endalj, &maxwm );
+#define GA_STOP( a, b ) ( (a) == 0 || (b) == 0 || f->K[(size_t)(a)*f->stride+(b)] == LK_STOP )
+	if( GA_STOP( endali, endalj ) )
+	{
+		seq1[0] = 0; seq2[0] = 0;
+		*off1pt = *off2pt = 0;
+		return 0.0;
+	}
+	/* gentracking */
+	f->tb = grow_buf( f->tb, &f->capT, 2 * (size_t)( lgth1 + lgth2 + 1 ) );
+	p1 = f->tb + lgth1 + lgth2; *p1 = 0;
+	p2 = f->tb + 2 * ( lgth1 + lgth2 ) + 1; *p2 = 0;
+	iin = endali; jin = endalj;
+	for( k=0; k<=limk; k++ )
+	{
+		genaf_origin( w, f, sc, seq1, seq2, iin, jin, &ifi, &jfi );
+		l = iin - ifi;
+		while( --l ) { *--p1 = seq1[ifi+l]; *--p2 = '-'; k++; }
+		l = jin - jfi;
+		while( --l ) { *--p1 = '-'; *--p2 = seq2[jfi+l]; k++; }
+		*--p1 = seq1[ifi];
+		*--p2 = seq2[jfi];
+		if( GA_STOP( ifi, jfi ) ) break;
+		k++;
+		iin = ifi; jin = jfi;
+	}
+#undef GA_STOP
+	*off1pt = ifi;
+	*off2pt = jfi;
+	resultlen = (int)strlen( p1 );
+	if( alloclen < resultlen || resultlen > MAXRESULTLEN )
+	{
+		fprintf( stderr, "alloclen=%d, resultlen=%d, N=%d\n", alloclen, resultlen, MAXRESULTLEN );
+		fprintf( stderr, "LENGTH OVER!\n" );
+		exit( 1 );
+	}
+	memmove( seq1, p1, (size_t)resultlen + 1 );
+	strcpy( seq2, p2 );
+	return (double)maxwm;
+}
+#endif
+
+/* genL__align11, on the vector fill where it applies */
+static double genaf_align( pw_ws *w, const scoring *sc, char *seq1, char *seq2, int alloclen, int *off1pt, int *off2pt )
+{
+#ifdef LFILL_SIMD
+	int lgth1 = (int)strlen( seq1 ), lgth2 = (int)strlen( seq2 );
+	if( cmafft_simd() && genaf_ok( w, sc, lgth1, lgth2 ) )
+	{
+		double score, s2;
+		int o1, o2;
+		char *c1 = NULL, *c2 = NULL;
+		if( lfill_check() )
+		{
+			c1 = xcalloc( (size_t)alloclen + lgth1 + lgth2 + 2, 1 ); strcpy( c1, seq1 );
+			c2 = xcalloc( (size_t)alloclen + lgth1 + lgth2 + 2, 1 ); strcpy( c2, seq2 );
+		}
+		score = genaf_simd( w, sc, seq1, seq2, alloclen, off1pt, off2pt );
+		if( c1 )
+		{
+			s2 = genaf_align_plain( w, sc, c1, c2, alloclen, &o1, &o2 );
+			if( s2 != score || strcmp( c1, seq1 ) || strcmp( c2, seq2 ) || o1 != *off1pt || o2 != *off2pt )
+			{
+				fprintf( stderr, "GENAF %d x %d: score %.1f vs %.1f, off %d %d vs %d %d, %s\n", lgth1, lgth2, score, s2,
+				         *off1pt, *off2pt, o1, o2, strcmp( c1, seq1 ) || strcmp( c2, seq2 ) ? "alignment differs" : "alignment same" );
+				exit( 1 );
+			}
+			free( c1 ); free( c2 );
+		}
+		return score;
+	}
+#endif
+	return genaf_align_plain( w, sc, seq1, seq2, alloclen, off1pt, off2pt );
 }
 
 /* ---- global alignment score (G__align11_noalign) ------------------------- */
