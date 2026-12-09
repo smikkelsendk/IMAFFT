@@ -1228,3 +1228,6 @@ timeouts in check mode, L-INS-i cases, identical without the check), m3
 --thread 4.  NEON: qemu with LFILL_CHECK identical (BB30013 E-INS-1, also
 with --op 2.5 --lop -1 --lep -0.3); Pi 5 with LFILL_CHECK identical (BB30013
 and ITS, E-INS-1, E-INS-i, other penalties).
+Pi 5 (Cortex-A76), static cross build, one thread on core 2, CPU s
+(two runs each, before = the pfill build): BB30013 E-INS-1 18.5 -> 5.1,
+E-INS-i 35.8 -> 22.3; ITS-like E-INS-1 48.4 -> 13.4, E-INS-i 168.7 -> 133.4.
