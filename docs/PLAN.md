@@ -1184,3 +1184,20 @@ Tests: corpus 169/169 both builds, default, NOSIMD and LFILL_CHECK; fuzz
 with LFILL_CHECK m2 m3 m3gap m4add m8addpair m10merge m11profile
 m11profilepair (150 each), m2 and m3 --thread 4.  x86 only so far (NEON
 would have 2 doubles per vector).
+
+### L-INS-i's bonus matrix (imp): tried (2026-12-09)
+
+ITS-like L-INS-i after the fills: the refinement steps' bonus matrix
+(lh_fill_imp_tracked fills it, imp_row_add adds a row of it to each DP
+row, memset clears it) costs ~17 + 23 + 14 G cycles of ~185.  Measured:
+rows with any entry span 22% of the matrix, and 9% of those spans are
+nonzero (2% of all cells).  (1) Lists of the written cells per row (a
+mark byte per cell), clearing and adding only those: imp_row_add and most
+of the memset went, but the fill rose 17 -> 38 G (the mark and list are
+more random accesses into ~50 MB) and the sparse adds cost 8 G: no gain
+(35.1 -> 35.7 s); dropped (diff kept as sparse-imp.diff in the session
+scratchpad only).  (2) Adding runs where gapmap2 steps by one as plain
+vector adds: slower (34.6 -> 35.0 s).  The cost is memory traffic over the
+spans (~11 MB per step, written, read, cleared).  Kept: imp_row_add skips
+the "+= 0.0" passes outside a row's span (upstream's; they change only a
+-0.0 to +0.0): 35.1 -> 34.6 s, identical output.

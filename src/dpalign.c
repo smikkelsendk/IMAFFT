@@ -2456,9 +2456,10 @@ static void various_match( const various_ws *v, const scoring *sc, const dp_vari
 }
 
 /* part_imp_match_out_vead_gapmap: w[j] += imp[r][start2+gapmap2[j]].  With
- * lo/hi, the cells of row r outside [lo[r], hi[r]] are +0.0: those w[j] get
- * the same + 0.0 without the read.  gapmap2 increases, so the read
- * stretch is one interval [a, b) of j. */
+ * lo/hi, the cells of row r outside [lo[r], hi[r]] are +0.0 and are not
+ * added (upstream adds them: that changes no value, only a -0.0 to +0.0,
+ * which no comparison sees).  gapmap2 increases, so the read stretch is
+ * one interval [a, b) of j. */
 static void imp_row_add( double *w, double **imp, const int *lo, const int *hi, int r, int start2,
                          const int *gapmap2, int lgth2 )
 {
@@ -2467,10 +2468,9 @@ static void imp_row_add( double *w, double **imp, const int *lo, const int *hi, 
 	if( lo )
 	{
 		int l = lo[r] - start2, h = hi[r] - start2, m, e;
+		if( lo[r] > hi[r] ) return;
 		for( a=0, e=lgth2; a<e; ) { m = ( a + e ) >> 1; if( gapmap2[m] < l ) a = m + 1; else e = m; }
 		for( b=a, e=lgth2; b<e; ) { m = ( b + e ) >> 1; if( gapmap2[m] <= h ) b = m + 1; else e = m; }
-		for( j=0; j<a; j++ ) w[j] += 0.0;
-		for( j=b; j<lgth2; j++ ) w[j] += 0.0;
 	}
 	for( j=a; j<b; j++ ) w[j] += row[gapmap2[j]];
 }
