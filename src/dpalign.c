@@ -1528,12 +1528,15 @@ static int pf_vec_gt( const pf_fill *f, const pf_rowargs *p, double *mi, double 
 }
 #elif defined( CMAFFT_SIMD_NEON )
 #define PF_SIMD 1
-/* NEON: 2 columns per step, as the AVX2 loop.  vmaxq_f64 is IEEE max
- * (NaN, +-0 differ), so the maxima are selects: pf_mx( a, b ) is
- * a > b ? a : b, as _mm256_max_pd. */
+/* NEON: 2 columns per step, as the AVX2 loop.  The maxima are vmaxq_f64
+ * (one instruction; a compare and select are two, and this loop is bound
+ * by instruction throughput on a Cortex-A76).  It differs from a > b ? a : b
+ * only for NaN (none here) and for +0 against -0, which are equal values:
+ * every later comparison, so the alignment, is the same; only the sign of
+ * a zero cell may differ (pf_check_cmp allows that). */
 static inline __attribute__(( always_inline )) float64x2_t pf_mx( float64x2_t a, float64x2_t b )
 {
-	return vbslq_f64( vcgtq_f64( a, b ), a, b );
+	return vmaxq_f64( a, b );
 }
 
 static inline __attribute__(( always_inline )) int pf_vec_( const pf_fill *f, const pf_rowargs *p, double *mi, double *wlast, unsigned char *krow, const int ge )
@@ -1545,6 +1548,8 @@ static inline __attribute__(( always_inline )) int pf_vec_( const pf_fill *f, co
 	const float64x2_t vfg1 = vdupq_n_f64( p->fgcp1va ), vog1 = vdupq_n_f64( p->ogcp1va );
 	const float64x2_t vgf1 = vdupq_n_f64( p->gf1va ), vgf1p = vdupq_n_f64( p->gf1vapre );
 	const uint64x2_t one = vdupq_n_u64( PK_H ), two = vdupq_n_u64( PK_V );
+	static const uint8_t kidx_[8] = { 0, 8, 0, 8, 0, 8, 0, 8 };
+	const uint8x8_t kidx = vld1_u8( kidx_ );
 	float64x2_t car = vdupq_n_f64( *mi ), carv = car, w = vdupq_n_f64( 0.0 );
 	int j;
 	for( j=1; j+1<=n; j+=2 )
@@ -1575,8 +1580,10 @@ static inline __attribute__(( always_inline )) int pf_vec_( const pf_fill *f, co
 		vst1q_f64( mm + j, mj );
 		vst1q_f64( cur + j, vaddq_f64( vld1q_f64( cur + j ), w ) );
 		k = vbslq_u64( tv, two, vandq_u64( th, one ) );
-		krow[j] = (unsigned char)vgetq_lane_u64( k, 0 );
-		krow[j+1] = (unsigned char)vgetq_lane_u64( k, 1 );
+		{
+			uint16_t k2 = vget_lane_u16( vreinterpret_u16_u8( vqtbl1_u8( vreinterpretq_u8_u64( k ), kidx ) ), 0 );
+			memcpy( krow + j, &k2, 2 );
+		}
 	}
 	if( j > 1 )
 	{
@@ -1683,6 +1690,12 @@ static void pf_check_run( pf_fill *f, const pf_rowargs *p, int i, double mi, pf_
 	pf_row( f, &q, i, &s->mi, &s->w );
 }
 
+/* bit for bit, except that +0 and -0 count as the same (see pf_mx) */
+static int pf_same( double a, double b )
+{
+	return !memcmp( &a, &b, sizeof a ) || ( a == 0.0 && b == 0.0 );
+}
+
 static void pf_check_cmp( const pf_fill *f, const pf_rowargs *p, int i, pf_snap *s, double mi, double w, int **ijp )
 {
 	int j;
@@ -1690,7 +1703,7 @@ static void pf_check_cmp( const pf_fill *f, const pf_rowargs *p, int i, pf_snap 
 	for( j=1; j<=p->n; j++ )
 	{
 		int k = ijp[i][j] < 0 ? PK_H : ijp[i][j] > 0 ? PK_V : PK_D;
-		if( memcmp( &s->cur[j], &p->cur[j], sizeof( double ) ) || memcmp( &s->mm[j], &p->mm[j], sizeof( double ) ) || krow[j] != k )
+		if( !pf_same( s->cur[j], p->cur[j] ) || !pf_same( s->mm[j], p->mm[j] ) || krow[j] != k )
 		{
 			fprintf( stderr, "PFILL row %d column %d differs (n %d ge %d)\n", i, j, p->n, f->ge );
 			exit( 1 );

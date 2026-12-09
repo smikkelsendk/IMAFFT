@@ -1258,3 +1258,19 @@ L-INS-i 19.74 -> 19.39, G-INS-i 17.10 -> 16.78, E-INS-i 21.97 -> 21.53;
 ITS-like FFT-NS-i 113.7 -> 111.8, L-INS-i 176.2 -> 174.0.  Small (1-5 %)
 but every case gains.  Pi output identical to x86 for these six cases;
 corpus 169/169 on the Pi (quirks build, quirks with LFILL_CHECK, imafft).
+
+NEON refinement fill, cheaper step (2026-12-09).  A perf profile on the
+Pi 5 put pf_row first in every case (ITS-like FFT-NS-i 52 %); the loop is
+bound by instruction throughput, not by its carry.  Two changes: the
+maxima are vmaxq_f64 (one instruction against compare + select), and the
+two kinds are packed with one table lookup and stored as one 16-bit
+store.  vmaxq_f64 differs from a > b ? a : b only for NaN (none) and for
++0 against -0, equal values, so every comparison and the alignment are
+the same; the check mode now counts +0 and -0 as the same cell value.
+Pi 5, CPU s: BB30013 FFT-NS-i 16.77 -> 15.65 (fmax alone 15.95, packing
+alone 16.59), ITS-like FFT-NS-i 111.8 -> 101.6.  Pi: the six cases
+identical to before and to x86, check mode clean; corpus 169/169
+(quirks, quirks checked, imafft, imafft NOSIMD); x86 corpus 169/169.
+Other Pi hot spots: match_calc (BB30013 FFT-NS-i 30 %, load-bound) and,
+in ITS-like L-INS-i, the imp matrix (fill 17 %, clear 9.5 %, row adds
+9 %): about 4 MB, beyond the Pi's caches.
