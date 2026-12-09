@@ -631,14 +631,34 @@ static void cpmx_calc_add( const scoring *sc, char **seq, double **cpmx, const d
 	}
 }
 
+/* Gap counts without a branch per character (they vectorise): each
+ * column gets eff or +0.0 added, sequence by sequence as upstream.  The
+ * sums start at +0.0 and never become -0.0, so adding +0.0 changes
+ * nothing. */
+static void gap_open_add( double *fpt, const char *s, int len, int gap0, double feff )
+{
+	int i;
+	if( len <= 0 ) return;
+	fpt[0] += ( !gap0 && s[0] == '-' ) ? feff : 0.0;
+	for( i=1; i<len; i++ ) fpt[i] += ( s[i-1] != '-' && s[i] == '-' ) ? feff : 0.0;
+}
+
+/* column i: a gap at i ends (s[i+1], s[len] the NUL, is no gap) */
+static void gap_close_add( double *fpt, const char *s, int len, double feff )
+{
+	int i;
+	for( i=0; i<len; i++ ) fpt[i] += ( s[i] == '-' && s[i+1] != '-' ) ? feff : 0.0;
+}
+
 void dpu_gapcountf( double *freq, char **seq, int nseq, const double *eff, int lgth )
 {
 	int i, j;
-	for( i=0; i<lgth; i++ )
+	for( i=0; i<lgth; i++ ) freq[i] = 0.0;
+	for( j=0; j<nseq; j++ )
 	{
-		double fr = 0.0;
-		for( j=0; j<nseq; j++ ) if( seq[j][i] == '-' ) fr += eff[j];
-		freq[i] = fr;
+		const char *s = seq[j];
+		const double e = eff[j];
+		for( i=0; i<lgth; i++ ) freq[i] += s[i] == '-' ? e : 0.0;
 	}
 }
 
@@ -665,23 +685,9 @@ void dpu_outgapcount( double *freq, int nseq, const char *gappat, const double *
 /* weighted counts of gap openings / gap ends per column */
 void dpu_st_OpeningGapCount( double *ogcp, int clus, char **seq, const double *eff, int len )
 {
-	int i, j, gc, gb;
-	double *fpt;
+	int i, j;
 	for( i=0; i<len; i++ ) ogcp[i] = 0.0;
-	for( j=0; j<clus; j++ )
-	{
-		double feff = (double)eff[j];
-		const char *spt = seq[j];
-		fpt = ogcp;
-		gc = 0;
-		for( i=len; i--; )
-		{
-			gb = gc;
-			gc = ( *spt++ == '-' );
-			if( !gb && gc ) *fpt += feff;
-			fpt++;
-		}
-	}
+	for( j=0; j<clus; j++ ) gap_open_add( ogcp, seq[j], len, 0, (double)eff[j] );
 	ogcp[len] = 0.0;
 }
 
@@ -704,25 +710,14 @@ static void st_OpeningGapAdd( double *ogcp, int clus, char **seq, const double *
 
 void dpu_st_FinalGapCount( double *fgcp, int clus, char **seq, const double *eff, int len )
 {
-	int i, j, gc, gb;
-	double *fpt;
+	int i, j;
 	for( i=0; i<len; i++ ) fgcp[i] = 0.0;
 	for( j=0; j<clus; j++ )
 	{
 		double feff = (double)eff[j];
-		const char *spt = seq[j];
-		fpt = fgcp;
-		gc = ( *spt == '-' );
-		for( i=len; i--; )
-		{
-			gb = gc;
-			gc = ( *++spt == '-' );
-			if( gb && !gc ) *fpt += feff;
-			fpt++;
-		}
-		gb = gc;
-		gc = 0;
-		if( gb && !gc ) *fpt += feff;
+		gap_close_add( fgcp, seq[j], len, feff );
+		/* upstream: column len after the last, seq[j][len+1] read as no gap */
+		if( seq[j][len] == '-' ) fgcp[len] += feff;
 	}
 }
 
@@ -748,46 +743,21 @@ static void st_FinalGapAdd( double *fgcp, int clus, char **seq, const double *ef
 
 void dpu_new_OpeningGapCount( double *ogcp, int clus, char **seq, const double *eff, int len, const char *sgappat )
 {
-	int i, j, gc, gb;
-	double *fpt;
+	int i, j;
 	for( i=0; i<len; i++ ) ogcp[i] = 0.0;
-	for( j=0; j<clus; j++ )
-	{
-		double feff = (double)eff[j];
-		const char *spt = seq[j];
-		fpt = ogcp;
-		gc = ( sgappat[j] == '-' );
-		for( i=len; i--; )
-		{
-			gb = gc;
-			gc = ( *spt++ == '-' );
-			if( !gb && gc ) *fpt += feff;
-			fpt++;
-		}
-	}
+	for( j=0; j<clus; j++ ) gap_open_add( ogcp, seq[j], len, sgappat[j] == '-', (double)eff[j] );
 }
 
 void dpu_new_FinalGapCount( double *fgcp, int clus, char **seq, const double *eff, int len, const char *egappat )
 {
-	int i, j, gc, gb;
-	double *fpt;
+	int i, j;
 	for( i=0; i<len; i++ ) fgcp[i] = 0.0;
 	for( j=0; j<clus; j++ )
 	{
 		double feff = (double)eff[j];
-		const char *spt = seq[j];
-		fpt = fgcp;
-		gc = ( *spt == '-' );
-		for( i=len; i--; )
-		{
-			gb = gc;
-			gc = ( *++spt == '-' );
-			if( gb && !gc ) *fpt += feff;
-			fpt++;
-		}
-		gb = gc;
-		gc = ( egappat[j] == '-' );
-		if( gb && !gc ) *fpt += feff;
+		gap_close_add( fgcp, seq[j], len, feff );
+		/* column len: its gap state is seq[j][len], then egappat[j] */
+		if( seq[j][len] == '-' && egappat[j] != '-' ) fgcp[len] += feff;
 	}
 }
 
@@ -2235,7 +2205,7 @@ static void traceback_part( double *impwmpt, double **imp, char **seq1, char **s
                             int **ijp, int icyc, int jcyc, int start1, int start2, const int *gapmap1, const int *gapmap2,
                             char gap, const int *warpis, const int *warpjs, int warpbase )
 {
-	int i, j, l, iin, jin, ifi, jfi, k, limk;
+	int i, j, l, iin, jin, ifi, jfi, k, limk, pos, n, *src1, *src2;
 	int lgth1 = (int)strlen( seq1[0] ), lgth2 = (int)strlen( seq2[0] );
 
 	for( i=0; i<lgth1+1; i++ ) ijp[i][0] = i + 1;
@@ -2251,6 +2221,12 @@ static void traceback_part( double *impwmpt, double **imp, char **seq1, char **s
 		mseq2[j] += lgth1+lgth2;
 		*mseq2[j] = 0;
 	}
+	/* the path as source columns (-1: gap), right to left; the rows are
+	 * written from it afterwards, one sequence at a time */
+	src1 = xcalloc( 2 * (size_t)( lgth1 + lgth2 + 1 ), sizeof( int ) );
+	src2 = src1 + lgth1 + lgth2 + 1;
+	pos = lgth1 + lgth2;
+#define TB_EMIT( a, b ) do { --pos; src1[pos] = (a); src2[pos] = (b); } while( 0 )
 	iin = lgth1; jin = lgth2;
 	*impwmpt = 0.0;
 	limk = lgth1+lgth2+1;
@@ -2279,15 +2255,13 @@ static void traceback_part( double *impwmpt, double **imp, char **seq1, char **s
 			l = iin;
 			while( --l >= 0 )
 			{
-				for( i=0; i<icyc; i++ ) *--mseq1[i] = seq1[i][l];
-				for( j=0; j<jcyc; j++ ) *--mseq2[j] = gap;
+				TB_EMIT( l, -1 );
 				k++;
 			}
 			l = jin;
 			while( --l >= 0 )
 			{
-				for( i=0; i<icyc; i++ ) *--mseq1[i] = gap;
-				for( j=0; j<jcyc; j++ ) *--mseq2[j] = seq2[j][l];
+				TB_EMIT( -1, l );
 				k++;
 			}
 			break;
@@ -2295,25 +2269,37 @@ static void traceback_part( double *impwmpt, double **imp, char **seq1, char **s
 		l = iin - ifi;
 		while( --l )
 		{
-			for( i=0; i<icyc; i++ ) *--mseq1[i] = seq1[i][ifi+l];
-			for( j=0; j<jcyc; j++ ) *--mseq2[j] = gap;
+			TB_EMIT( ifi+l, -1 );
 			k++;
 		}
 		l = jin - jfi;
 		while( --l )
 		{
-			for( i=0; i<icyc; i++ ) *--mseq1[i] = gap;
-			for( j=0; j<jcyc; j++ ) *--mseq2[j] = seq2[j][jfi+l];
+			TB_EMIT( -1, jfi+l );
 			k++;
 		}
 		if( iin != lgth1 && jin != lgth2 )
 			*impwmpt += imp[gapmap1[iin]+start1][gapmap2[jin]+start2];
 		if( iin <= 0 || jin <= 0 ) break;
-		for( i=0; i<icyc; i++ ) *--mseq1[i] = seq1[i][ifi];
-		for( j=0; j<jcyc; j++ ) *--mseq2[j] = seq2[j][jfi];
+		TB_EMIT( ifi, jfi );
 		k++;
 		iin = ifi; jin = jfi;
 	}
+#undef TB_EMIT
+	n = lgth1 + lgth2 - pos;
+	for( i=0; i<icyc; i++ )
+	{
+		char *d = mseq1[i] -= n;
+		const char *sq = seq1[i];
+		for( l=0; l<n; l++ ) d[l] = src1[pos+l] < 0 ? gap : sq[src1[pos+l]];
+	}
+	for( j=0; j<jcyc; j++ )
+	{
+		char *d = mseq2[j] -= n;
+		const char *sq = seq2[j];
+		for( l=0; l<n; l++ ) d[l] = src2[pos+l] < 0 ? gap : sq[src2[pos+l]];
+	}
+	free( src1 );
 }
 
 /* --- partA__align_variousdist's match rows --------------------------- */

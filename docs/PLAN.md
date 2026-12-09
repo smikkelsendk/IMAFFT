@@ -1231,3 +1231,19 @@ and ITS, E-INS-1, E-INS-i, other penalties).
 Pi 5 (Cortex-A76), static cross build, one thread on core 2, CPU s
 (two runs each, before = the pfill build): BB30013 E-INS-1 18.5 -> 5.1,
 E-INS-i 35.8 -> 22.3; ITS-like E-INS-1 48.4 -> 13.4, E-INS-i 168.7 -> 133.4.
+
+### Refinement step overhead: gap counts and result rows (2026-12-09, branch setup)
+
+Profile of ITS-like L-INS-i after the fills: dp_align_profile_part's own
+time was mostly dpu_gapcountf (a column at a time over all sequences) and
+traceback_part (each step of the path writes one character into every
+sequence), and the gap-start/-end counters branch on every character.
+Now: gap counts sequence by sequence with eff or +0.0 added per column
+(the same additions in the same order; the sums are never -0.0, so +0.0
+changes nothing), branch-free so they vectorise; traceback_part records
+the path as source columns and writes each sequence's row in one pass.
+Identical output.  i9-13900K P-core, CPU s: BB30013 FFT-NS-i 3.29 ->
+3.12, L-INS-i 3.90 -> 3.77, G-INS-i 3.50 -> 3.23; ITS-like L-INS-i 34.6 ->
+32.0, FFT-NS-i 22.2 -> 20.1.  Tests: corpus 169/169 both builds, default
+and NOSIMD; fuzz m1 m2 m3 m3gap m4add m8addpair m10merge m11profile
+m11profilepair (120 each), m2 --thread 4.
