@@ -1247,3 +1247,14 @@ Identical output.  i9-13900K P-core, CPU s: BB30013 FFT-NS-i 3.29 ->
 32.0, FFT-NS-i 22.2 -> 20.1.  Tests: corpus 169/169 both builds, default
 and NOSIMD; fuzz m1 m2 m3 m3gap m4add m8addpair m10merge m11profile
 m11profilepair (120 each), m2 --thread 4.
+
+Refinement fill on NEON (2026-12-09).  The refinement fill's vector row
+also on arm64: two columns per step in float64x2_t.  The max is
+vbslq_f64(vcgtq_f64(a,b),a,b), not vmaxq_f64, which differs on NaN and
+on -0.0 against +0.0; no FMA in the object code.  qemu with LFILL_CHECK
+identical (BB30013 --maxiterate 2, FFT-NS-i, L-INS-i, G-INS-i).
+Raspberry Pi 5, CPU s, before | after: BB30013 FFT-NS-i 17.56 -> 16.74,
+L-INS-i 19.74 -> 19.39, G-INS-i 17.10 -> 16.78, E-INS-i 21.97 -> 21.53;
+ITS-like FFT-NS-i 113.7 -> 111.8, L-INS-i 176.2 -> 174.0.  Small (1-5 %)
+but every case gains.  Pi output identical to x86 for these six cases;
+corpus 169/169 on the Pi (quirks build, quirks with LFILL_CHECK, imafft).

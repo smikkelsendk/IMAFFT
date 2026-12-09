@@ -1526,6 +1526,74 @@ static int pf_vec_gt( const pf_fill *f, const pf_rowargs *p, double *mi, double 
 {
 	return pf_vec_( f, p, mi, wlast, krow, 0 );
 }
+#elif defined( CMAFFT_SIMD_NEON )
+#define PF_SIMD 1
+/* NEON: 2 columns per step, as the AVX2 loop.  vmaxq_f64 is IEEE max
+ * (NaN, +-0 differ), so the maxima are selects: pf_mx( a, b ) is
+ * a > b ? a : b, as _mm256_max_pd. */
+static inline __attribute__(( always_inline )) float64x2_t pf_mx( float64x2_t a, float64x2_t b )
+{
+	return vbslq_f64( vcgtq_f64( a, b ), a, b );
+}
+
+static inline __attribute__(( always_inline )) int pf_vec_( const pf_fill *f, const pf_rowargs *p, double *mi, double *wlast, unsigned char *krow, const int ge )
+{
+	const int n = p->n;
+	const double *restrict prev = p->prev, *restrict fgcp2 = p->fgcp2, *restrict ogcp2 = p->ogcp2, *restrict gf2 = p->gf2;
+	double *restrict cur = p->cur, *restrict mm = p->mm;
+	const float64x2_t ninf = vdupq_n_f64( -HUGE_VAL ), vex = vdupq_n_f64( f->ex );
+	const float64x2_t vfg1 = vdupq_n_f64( p->fgcp1va ), vog1 = vdupq_n_f64( p->ogcp1va );
+	const float64x2_t vgf1 = vdupq_n_f64( p->gf1va ), vgf1p = vdupq_n_f64( p->gf1vapre );
+	const uint64x2_t one = vdupq_n_u64( PK_H ), two = vdupq_n_u64( PK_V );
+	float64x2_t car = vdupq_n_f64( *mi ), carv = car, w = vdupq_n_f64( 0.0 );
+	int j;
+	for( j=1; j+1<=n; j+=2 )
+	{
+		float64x2_t pv = vld1q_f64( prev + j-1 );
+		float64x2_t c = vaddq_f64( pv, vmulq_f64( vld1q_f64( ogcp2 + j ), vgf1p ) );
+		float64x2_t l, P, Pv, E, h, g, mj;
+		uint64x2_t th, tv, k;
+		l = vextq_f64( ninf, c, 1 );   /* lane 1 gets lane 0 */
+		c = ge ? pf_mx( l, c ) : pf_mx( c, l );
+		P = ge ? pf_mx( car, c ) : pf_mx( c, car );
+		Pv = ge ? vaddq_f64( P, vex ) : P;
+		E = vextq_f64( carv, Pv, 1 );
+		{
+			float64x2_t bc = vdupq_laneq_f64( c, 1 );
+			car = ge ? pf_mx( car, bc ) : pf_mx( bc, car );
+		}
+		carv = vdupq_laneq_f64( Pv, 1 );
+		h = vaddq_f64( E, vmulq_f64( vld1q_f64( fgcp2 + j-1 ), vgf1 ) );
+		th = vcgtq_f64( h, pv );
+		w = vbslq_f64( th, h, pv );
+		mj = vld1q_f64( mm + j );
+		g = vaddq_f64( mj, vmulq_f64( vfg1, vld1q_f64( gf2 + j ) ) );
+		tv = vcgtq_f64( g, w );
+		w = vbslq_f64( tv, g, w );
+		g = vaddq_f64( pv, vmulq_f64( vog1, vld1q_f64( gf2 + j-1 ) ) );
+		mj = ge ? vaddq_f64( pf_mx( mj, g ), vex ) : pf_mx( g, mj );
+		vst1q_f64( mm + j, mj );
+		vst1q_f64( cur + j, vaddq_f64( vld1q_f64( cur + j ), w ) );
+		k = vbslq_u64( tv, two, vandq_u64( th, one ) );
+		krow[j] = (unsigned char)vgetq_lane_u64( k, 0 );
+		krow[j+1] = (unsigned char)vgetq_lane_u64( k, 1 );
+	}
+	if( j > 1 )
+	{
+		*mi = vgetq_lane_f64( carv, 0 );
+		*wlast = vgetq_lane_f64( w, 1 );
+	}
+	return j;
+}
+
+static int pf_vec_ge( const pf_fill *f, const pf_rowargs *p, double *mi, double *wlast, unsigned char *krow )
+{
+	return pf_vec_( f, p, mi, wlast, krow, 1 );
+}
+static int pf_vec_gt( const pf_fill *f, const pf_rowargs *p, double *mi, double *wlast, unsigned char *krow )
+{
+	return pf_vec_( f, p, mi, wlast, krow, 0 );
+}
 #endif
 
 #ifdef PF_SIMD
