@@ -35,6 +35,14 @@ struct dp_workspace {
 		size_t caprep, caphash, caprows;
 	} mr;
 
+	/* the vector fill of the profile DPs: every row's values and the kind
+	 * of each cell, for the traceback's replay (see pf_begin) */
+	struct {
+		double *W, *minit;
+		unsigned char *K;
+		size_t capW, capK, capM;
+	} pfv;
+
 	struct fft_state *fft;   /* FFT aligner state (fftalign.c), lazily created */
 };
 

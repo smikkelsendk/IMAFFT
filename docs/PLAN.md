@@ -1157,3 +1157,30 @@ G-INS-i 5.84 -> 4.05, ITS-like G-INS-1 7.70 -> 1.6-1.95.
 Tests: corpus 169/169 for both builds, default, NOSIMD and LFILL_CHECK;
 fuzz with LFILL_CHECK m3, m3gap, m8addpair, m11profilepair 200/200 each,
 m3 --thread 4 200/200.
+
+### Refinement DP on the vector fill (2026-12-09, branch pfill)
+
+The row loop of dp_align_profile (">=" ties; only with --gep 0, MAFFT's
+default) and dp_align_profile_part (">" ties) on AVX2, without the
+per-cell index tracking that made the first try (branch refine-simd)
+port-bound: the vector code keeps only values, the rows themselves
+(currentw/previousw point into a matrix W) and a byte per cell for its
+kind (diagonal, horizontal, vertical; movemask + a 16-entry table).  The
+traceback's path gets its ijp entries afterwards (pf_prewalk): gap starts
+replayed from W with the plain loop's operations and ties, then the
+unchanged traceback runs.  Needs tail gaps scored (traceback_profile and
+_localhom rewrite the end cell otherwise), no shift, W + K under 1 GiB.
+CMAFFT_LFILL_CHECK runs the plain loop as well and compares every row's
+values and kinds and every replayed path entry.  Identical output.
+
+i9-13900K P-core, CPU s, against the gfill build: BB30013 FFT-NS-i 3.92 ->
+3.26, L-INS-i 4.50 -> 4.05, G-INS-i 3.89 -> 3.44; ITS-like L-INS-i 40.1 ->
+35.3.  The loop itself: BB30013 FFT-NS-i 11.2 -> 4.0 G cycles, ITS L-INS-i
+107 -> 35 G.  What is left on ITS L-INS-i (G cycles of ~190): this loop
+35, the part function's own work 32 (gap counts over every sequence,
+result rows), imp_row_add 24 (gathers of the localhom row), the imp
+matrix fill and its clearing 17 + 15 (memset), all-pairs fill 9.
+Tests: corpus 169/169 both builds, default, NOSIMD and LFILL_CHECK; fuzz
+with LFILL_CHECK m2 m3 m3gap m4add m8addpair m10merge m11profile
+m11profilepair (150 each), m2 and m3 --thread 4.  x86 only so far (NEON
+would have 2 doubles per vector).

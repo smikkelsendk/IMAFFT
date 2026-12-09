@@ -7,11 +7,13 @@
  */
 #include "dpalign.h"
 #include "dpalign_ws.h"
+#include "simd.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <stdint.h>
 
 #define TERMGAPFAC 0.0
 #define TERMGAPFAC_EX 0.0
@@ -129,6 +131,7 @@ void dp_workspace_free( dp_workspace *ws )
 {
 	if( !ws ) return;
 	free( ws->mr.rep ); free( ws->mr.hash ); free( ws->mr.rows );
+	free( ws->pfv.W ); free( ws->pfv.minit ); free( ws->pfv.K );
 	fft_state_free( ws->fft );
 	free_profile( ws );
 	free_pair( ws );
@@ -141,6 +144,11 @@ void dp_workspace_free( dp_workspace *ws )
 void dp_workspace_trim( dp_workspace *ws, size_t limit )
 {
 	if( ws->ijp && (size_t)ws->ijp1 * (size_t)ws->ijp2 * sizeof( int ) > limit ) free_ijp( ws );
+	if( ws->pfv.capW > limit )
+	{
+		free( ws->pfv.W ); free( ws->pfv.K );
+		ws->pfv.W = NULL; ws->pfv.K = NULL; ws->pfv.capW = ws->pfv.capK = 0;
+	}
 }
 
 static int **get_ijp( dp_workspace *ws, int n1, int n2 )
@@ -1396,6 +1404,269 @@ static inline double dp_cell( int i, int j, double pv, double fg2, double og2, d
 	return w;
 }
 
+/* ------------------------------------------------------------------------ */
+/* The vector fill of the profile DPs (dp_align_profile, ">=" ties and the
+ * extension ex, here 0; dp_align_profile_part, ">" ties, no extension),
+ * without shift and with tail gaps scored.  The horizontal gap state is a
+ * running maximum of values that do not depend on it, so a block of
+ * columns takes it at once (a maximum rounds nothing); the vector code
+ * keeps only values: each row (W) and the kind of each cell (K).  The
+ * traceback's cells get their ijp entries afterwards (pf_prewalk), the
+ * gap starts replayed from W with the plain loop's operations and ties.
+ * With -ffp-contract=off every product and sum is the plain code's, so
+ * the alignment is the same. */
+enum { PK_D = 0, PK_H = 1, PK_V = 2 };
+
+typedef struct pf_fill {
+	int ge, lgth1, lgth2, stride;
+	double ex;
+	double *W, *minit;
+	unsigned char *K;
+	const double *ogcp1, *ogcp2, *gf1, *gf2;
+} pf_fill;
+
+typedef struct pf_rowargs {
+	int n;
+	double fgcp1va, ogcp1va, gf1va, gf1vapre;
+	const double *prev, *fgcp2, *ogcp2, *gf2;
+	double *cur, *mm;
+} pf_rowargs;
+
+#define PF_MAXBYTES ( (size_t)1 << 30 )
+
+static void *pf_grow( void *p, size_t *cap, size_t need )
+{
+	if( need <= *cap ) return p;
+	free( p );
+	*cap = need + need / 8;
+	return xmalloc( *cap );
+}
+
+/* row 0 (after the head gaps), the first row's predecessor value at
+ * column 0 and m's initial row; 0 if the matrices would be too large */
+static int pf_begin( dp_workspace *ws, pf_fill *f, int ge, double ex, int lgth1, int lgth2, const double *row0,
+                     double iv0, const double *m, const double *ogcp1, const double *ogcp2, const double *gf1,
+                     const double *gf2 )
+{
+	int stride = lgth2 + 4;
+	size_t cells = (size_t)( lgth1 + 1 ) * stride;
+	if( cells * ( sizeof( double ) + 1 ) > PF_MAXBYTES ) return 0;
+	f->ge = ge; f->ex = ex; f->lgth1 = lgth1; f->lgth2 = lgth2; f->stride = stride;
+	f->ogcp1 = ogcp1; f->ogcp2 = ogcp2; f->gf1 = gf1; f->gf2 = gf2;
+	f->W = ws->pfv.W = pf_grow( ws->pfv.W, &ws->pfv.capW, cells * sizeof( double ) );
+	f->K = ws->pfv.K = pf_grow( ws->pfv.K, &ws->pfv.capK, cells );
+	f->minit = ws->pfv.minit = pf_grow( ws->pfv.minit, &ws->pfv.capM, (size_t)stride * sizeof( double ) );
+	memcpy( f->W, row0, (size_t)( lgth2 + 1 ) * sizeof( double ) );
+	f->W[0] = iv0;   /* row 1 starts from initverticalw[0] */
+	memcpy( f->minit, m, (size_t)( lgth2 + 1 ) * sizeof( double ) );
+	return 1;
+}
+
+/* columns j..n as the plain loop (dp_cell / the part loop), with kinds */
+static void pf_plain( const pf_fill *f, const pf_rowargs *p, int j, double *mi, double *wlast, unsigned char *krow )
+{
+	for( ; j<=p->n; j++ )
+	{
+		double pv = p->prev[j-1], mj = p->mm[j], g, w;
+		int th, tv;
+		g = *mi + p->fgcp2[j-1] * p->gf1va;
+		th = g > pv;                                   w = sel_gt( g, pv );
+		g = pv + p->ogcp2[j] * p->gf1vapre;
+		if( f->ge ) *mi = sel_gt( *mi, g ) + f->ex; else *mi = sel_gt( g, *mi );
+		g = mj + p->fgcp1va * p->gf2[j];
+		tv = g > w;                                    w = sel_gt( g, w );
+		g = pv + p->ogcp1va * p->gf2[j-1];
+		if( f->ge ) p->mm[j] = sel_gt( mj, g ) + f->ex; else p->mm[j] = sel_gt( g, mj );
+		krow[j] = tv ? PK_V : th ? PK_H : PK_D;
+		p->cur[j] += w;
+		*wlast = w;
+	}
+}
+
+#if defined( CMAFFT_SIMD_X86 )
+#define PF_SIMD 1
+#define PF_SP( m ) ( (uint32_t)( (m) & 1 ) | (uint32_t)( ( (m) >> 1 ) & 1 ) << 8 | (uint32_t)( ( (m) >> 2 ) & 1 ) << 16 | (uint32_t)( ( (m) >> 3 ) & 1 ) << 24 )
+static const uint32_t pf_spread[16] = {
+	PF_SP( 0 ), PF_SP( 1 ), PF_SP( 2 ), PF_SP( 3 ), PF_SP( 4 ), PF_SP( 5 ), PF_SP( 6 ), PF_SP( 7 ),
+	PF_SP( 8 ), PF_SP( 9 ), PF_SP( 10 ), PF_SP( 11 ), PF_SP( 12 ), PF_SP( 13 ), PF_SP( 14 ), PF_SP( 15 ) };
+
+/* 4 columns per step; the carry (car: the running maximum, broadcast)
+ * advances by one max against the block's last lane; the operand order
+ * of each max is the plain code's (max(a, b) is a > b ? a : b) */
+__attribute__(( target( "avx2" ), always_inline ))
+static inline int pf_vec_( const pf_fill *f, const pf_rowargs *p, double *mi, double *wlast, unsigned char *krow, const int ge )
+{
+	const int n = p->n;
+	const double *restrict prev = p->prev, *restrict fgcp2 = p->fgcp2, *restrict ogcp2 = p->ogcp2, *restrict gf2 = p->gf2;
+	double *restrict cur = p->cur, *restrict mm = p->mm;
+	const __m256d ninf = _mm256_set1_pd( -HUGE_VAL ), vex = _mm256_set1_pd( f->ex );
+	const __m256d vfg1 = _mm256_set1_pd( p->fgcp1va ), vog1 = _mm256_set1_pd( p->ogcp1va );
+	const __m256d vgf1 = _mm256_set1_pd( p->gf1va ), vgf1p = _mm256_set1_pd( p->gf1vapre );
+	__m256d car = _mm256_set1_pd( *mi ), carv = car, w = _mm256_setzero_pd();
+	int j;
+	for( j=1; j+3<=n; j+=4 )
+	{
+		__m256d pv = _mm256_loadu_pd( prev + j-1 );
+		__m256d c = _mm256_add_pd( pv, _mm256_mul_pd( _mm256_loadu_pd( ogcp2 + j ), vgf1p ) );
+		__m256d l, P, Pv, E, h, g, mj, th, tv;
+		uint32_t a, b, k4;
+		l = _mm256_blend_pd( _mm256_permute4x64_pd( c, 0x90 ), ninf, 0x1 );
+		c = ge ? _mm256_max_pd( l, c ) : _mm256_max_pd( c, l );
+		l = _mm256_blend_pd( _mm256_permute4x64_pd( c, 0x40 ), ninf, 0x3 );
+		c = ge ? _mm256_max_pd( l, c ) : _mm256_max_pd( c, l );
+		P = ge ? _mm256_max_pd( car, c ) : _mm256_max_pd( c, car );
+		Pv = ge ? _mm256_add_pd( P, vex ) : P;
+		E = _mm256_blend_pd( _mm256_permute4x64_pd( Pv, 0x90 ), carv, 0x1 );
+		{
+			__m256d bc = _mm256_permute4x64_pd( c, 0xff );
+			car = ge ? _mm256_max_pd( car, bc ) : _mm256_max_pd( bc, car );
+		}
+		carv = _mm256_permute4x64_pd( Pv, 0xff );
+		h = _mm256_add_pd( E, _mm256_mul_pd( _mm256_loadu_pd( fgcp2 + j-1 ), vgf1 ) );
+		th = _mm256_cmp_pd( h, pv, _CMP_GT_OQ );
+		w = _mm256_max_pd( h, pv );
+		mj = _mm256_loadu_pd( mm + j );
+		g = _mm256_add_pd( mj, _mm256_mul_pd( vfg1, _mm256_loadu_pd( gf2 + j ) ) );
+		tv = _mm256_cmp_pd( g, w, _CMP_GT_OQ );
+		w = _mm256_max_pd( g, w );
+		g = _mm256_add_pd( pv, _mm256_mul_pd( vog1, _mm256_loadu_pd( gf2 + j-1 ) ) );
+		mj = ge ? _mm256_add_pd( _mm256_max_pd( mj, g ), vex ) : _mm256_max_pd( g, mj );
+		_mm256_storeu_pd( mm + j, mj );
+		_mm256_storeu_pd( cur + j, _mm256_add_pd( _mm256_loadu_pd( cur + j ), w ) );
+		a = (uint32_t)_mm256_movemask_pd( th ); b = (uint32_t)_mm256_movemask_pd( tv );
+		k4 = pf_spread[a & ~b] | pf_spread[b] << 1;
+		memcpy( krow + j, &k4, 4 );
+	}
+	if( j > 1 )
+	{
+		double tmp[4];
+		_mm256_storeu_pd( tmp, carv ); *mi = tmp[0];
+		_mm256_storeu_pd( tmp, w ); *wlast = tmp[3];
+	}
+	return j;
+}
+
+__attribute__(( target( "avx2" ) ))
+static int pf_vec_ge( const pf_fill *f, const pf_rowargs *p, double *mi, double *wlast, unsigned char *krow )
+{
+	return pf_vec_( f, p, mi, wlast, krow, 1 );
+}
+__attribute__(( target( "avx2" ) ))
+static int pf_vec_gt( const pf_fill *f, const pf_rowargs *p, double *mi, double *wlast, unsigned char *krow )
+{
+	return pf_vec_( f, p, mi, wlast, krow, 0 );
+}
+#endif
+
+#ifdef PF_SIMD
+/* row i: the cells (cur, which is W's row i, mm, mi, the last cell's gap
+ * part) as the plain loop leaves them, and K's row */
+static void pf_row( pf_fill *f, const pf_rowargs *p, int i, double *mi, double *wlast )
+{
+	unsigned char *krow = f->K + (size_t)i * f->stride;
+	int j = f->ge ? pf_vec_ge( f, p, mi, wlast, krow ) : pf_vec_gt( f, p, mi, wlast, krow );
+	pf_plain( f, p, j, mi, wlast, krow );
+}
+
+/* the plain loop's ijp entry at (i, j), i, j >= 1 */
+static int pf_get( const pf_fill *f, int i, int j )
+{
+	switch( f->K[(size_t)i*f->stride+j] )
+	{
+		case PK_D: return 0;
+		case PK_H:
+		{
+			const double *pw = f->W + (size_t)( i-1 ) * f->stride, gf = f->gf1[i-1];
+			double mi = pw[0] + f->ogcp2[1] * gf, g;
+			int jj, mpi = 0;
+			for( jj=1; jj<j; jj++ )
+			{
+				g = pw[jj-1] + f->ogcp2[jj] * gf;
+				if( f->ge ) { mpi = sel_ge_i( g, mi, jj-1, mpi ); mi = sel_gt( mi, g ) + f->ex; }
+				else        { mpi = sel_gt_i( g, mi, jj-1, mpi ); mi = sel_gt( g, mi ); }
+			}
+			return -( j - mpi );
+		}
+		default:
+		{
+			double m = f->minit[j], g, gf = f->gf2[j-1];
+			int r, mp = 0;
+			for( r=1; r<i; r++ )
+			{
+				g = f->W[(size_t)( r-1 ) * f->stride + j-1] + f->ogcp1[r] * gf;
+				if( f->ge ) { mp = sel_ge_i( g, m, r-1, mp ); m = sel_gt( m, g ) + f->ex; }
+				else        { mp = sel_gt_i( g, m, r-1, mp ); m = sel_gt( g, m ); }
+			}
+			return i - mp;
+		}
+	}
+}
+
+/* ijp along the traceback's path (it starts at (lgth1, lgth2) and reads
+ * only these cells and row and column 0, which it sets itself); with
+ * check, compares instead (ijp from the plain loop) */
+static void pf_prewalk( const pf_fill *f, int **ijp, int check )
+{
+	int i = f->lgth1, j = f->lgth2;
+	while( i > 0 && j > 0 )
+	{
+		int v = pf_get( f, i, j );
+		if( check && v != ijp[i][j] )
+		{
+			fprintf( stderr, "PFILL path cell %d %d: %d vs %d\n", i, j, v, ijp[i][j] );
+			exit( 1 );
+		}
+		ijp[i][j] = v;
+		if( v < 0 ) { i--; j += v; }
+		else if( v > 0 ) { i -= v; j--; }
+		else { i--; j--; }
+	}
+}
+
+static int pf_check( void )
+{
+	static int c = -1;
+	if( c < 0 ) c = getenv( "CMAFFT_LFILL_CHECK" ) != NULL;
+	return c;
+}
+
+/* check mode: the vector row on copies (into W and K), then compared with
+ * the plain loop's row (pf_check_cmp, after it ran) */
+typedef struct pf_snap { double *cur, *mm, mi, w; } pf_snap;
+
+static void pf_check_run( pf_fill *f, const pf_rowargs *p, int i, double mi, pf_snap *s )
+{
+	size_t n = (size_t)p->n + 1;
+	pf_rowargs q = *p;
+	s->cur = xmalloc( n * sizeof( double ) ); memcpy( s->cur, p->cur, n * sizeof( double ) );
+	s->mm = xmalloc( n * sizeof( double ) ); memcpy( s->mm, p->mm, n * sizeof( double ) );
+	q.cur = s->cur; q.mm = s->mm;
+	s->mi = mi; s->w = 0.0;
+	pf_row( f, &q, i, &s->mi, &s->w );
+}
+
+static void pf_check_cmp( const pf_fill *f, const pf_rowargs *p, int i, pf_snap *s, double mi, double w, int **ijp )
+{
+	int j;
+	const unsigned char *krow = f->K + (size_t)i * f->stride;
+	for( j=1; j<=p->n; j++ )
+	{
+		int k = ijp[i][j] < 0 ? PK_H : ijp[i][j] > 0 ? PK_V : PK_D;
+		if( memcmp( &s->cur[j], &p->cur[j], sizeof( double ) ) || memcmp( &s->mm[j], &p->mm[j], sizeof( double ) ) || krow[j] != k )
+		{
+			fprintf( stderr, "PFILL row %d column %d differs (n %d ge %d)\n", i, j, p->n, f->ge );
+			exit( 1 );
+		}
+	}
+	if( p->n > 0 && ( s->mi != mi || s->w != w ) )
+	{
+		fprintf( stderr, "PFILL row %d: carry differs\n", i );
+		exit( 1 );
+	}
+	free( s->cur ); free( s->mm );
+}
+#endif
+
 double dp_align_profile( dp_workspace *ws, const scoring *sc, const dp_profile_args *a,
                          char **seq1, char **seq2, double *eff1, double *eff2,
                          int icyc, int jcyc, int alloclen )
@@ -1678,15 +1949,32 @@ double dp_align_profile( dp_workspace *ws, const scoring *sc, const dp_profile_a
 		m[j] = currentw[j-1] + ogcp1[1] * gapfreq2pt[j-1]; mp[j] = 0;
 	}
 	ws->pf.lastverticalw[0] = currentw[lgth2-1];
+#ifdef PF_SIMD
+	pf_fill pff;
+	const int pfon = !trywarp && tailgp == 1 && fpenalty_ex == 0.0 && lgth1 > 0 && lgth2 > 0 && cmafft_simd()
+	                 && pf_begin( ws, &pff, 1, fpenalty_ex, lgth1, lgth2, currentw, ws->pf.initverticalw[0], m,
+	                              ogcp1, ogcp2, gapfreq1pt, gapfreq2pt );
+	const int pfchk = pfon && pf_check();
+#endif
 
 	if( tailgp ) lasti = lgth1+1; else lasti = lgth1;
 	lastj = lgth2+1;
 
 	for( i=1; i<lasti; i++ )
 	{
+#ifdef PF_SIMD
+		if( pfon )   /* the rows are W's */
+		{
+			previousw = pff.W + (size_t)( i-1 ) * pff.stride;
+			currentw = pff.W + (size_t)i * pff.stride;
+		}
+		else
+#endif
+		{
 		wtmp = previousw;
 		previousw = currentw;
 		currentw = wtmp;
+		}
 
 		previousw[0] = ws->pf.initverticalw[i-1];
 		match_calc_reuse( ws, dyn, currentw, *cpmx1pt, rows1, nrows1, *cpmx2pt, rows2, nrows2, i, lgth2 );
@@ -1731,6 +2019,14 @@ double dp_align_profile( dp_workspace *ws, const scoring *sc, const dp_profile_a
 		}
 		if( !trywarp )
 		{
+#ifdef PF_SIMD
+			pf_rowargs pra = { lgth2, fgcp1va, ogcp1va, gf1va, gf1vapre, previousw, fgcp2, ogcp2, gapfreq2pt, currentw, m };
+			pf_snap pfs;
+			if( pfchk ) pf_check_run( &pff, &pra, i, mi, &pfs );
+			if( pfon && !pfchk ) { double w = 0.0; pf_row( &pff, &pra, i, &mi, &w ); wm = w; }
+			else
+#endif
+		{
 			/* the loop below without warp (dp_cell) */
 			const double *restrict prev = previousw;
 			double *restrict cur = currentw, *restrict mm = m;
@@ -1748,6 +2044,10 @@ double dp_align_profile( dp_workspace *ws, const scoring *sc, const dp_profile_a
 				cur[j] += w;
 			}
 			mi = mi_; mpi = mpi_; wm = w;
+		}
+#ifdef PF_SIMD
+			if( pfchk ) pf_check_cmp( &pff, &pra, i, &pfs, mi, wm, ijp );
+#endif
 		}
 		else
 		for( j=1; j<lastj; j++ )
@@ -1848,6 +2148,9 @@ double dp_align_profile( dp_workspace *ws, const scoring *sc, const dp_profile_a
 		free( prevwarpj );
 	}
 
+#ifdef PF_SIMD
+	if( pfon ) pf_prewalk( &pff, ijp, pfchk );
+#endif
 	gt1bk = xcalloc( lgth1+lgth2+1, 1 );
 	gt2bk = xcalloc( lgth1+lgth2+1, 1 );
 	if( a->imp )
@@ -2334,15 +2637,32 @@ double dp_align_profile_part( dp_workspace *ws, const scoring *sc, const dp_prof
 	{
 		m[j] = currentw[j-1] + ogcp1[1] * gapfreq2[j-1]; mp[j] = 0;
 	}
+#ifdef PF_SIMD
+	pf_fill pff;
+	const int pfon = !sc->trywarp && lgth1 > 0 && lgth2 > 0 && cmafft_simd()
+	                 && pf_begin( ws, &pff, 0, 0.0, lgth1, lgth2, currentw, initverticalw[0], m,
+	                              ogcp1, ogcp2, gapfreq1, gapfreq2 );
+	const int pfchk = pfon && pf_check();
+#endif
 	lastverticalw[0] = currentw[lgth2-1];
 
 	lasti = lgth1+1;
 	lastj = lgth2+1;
 	for( i=1; i<lasti; i++ )
 	{
+#ifdef PF_SIMD
+		if( pfon )   /* the rows are W's */
+		{
+			previousw = pff.W + (size_t)( i-1 ) * pff.stride;
+			currentw = pff.W + (size_t)i * pff.stride;
+		}
+		else
+#endif
+		{
 		wtmp = previousw;
 		previousw = currentw;
 		currentw = wtmp;
+		}
 		previousw[0] = initverticalw[i-1];
 
 		if( a->various )
@@ -2420,6 +2740,13 @@ double dp_align_profile_part( dp_workspace *ws, const scoring *sc, const dp_prof
 			memcpy( prevwarpj, warpj, lastj * sizeof( int ) );
 			continue;
 		}
+#ifdef PF_SIMD
+		pf_rowargs pra = { lgth2, fgcp1va, ogcp1va, gf1va, gf1vapre, previousw, fgcp2, ogcp2, gapfreq2, currentw, m };
+		pf_snap pfs;
+		if( pfchk ) pf_check_run( &pff, &pra, i, mi, &pfs );
+		if( pfon && !pfchk ) { double w = 0.0; pf_row( &pff, &pra, i, &mi, &w ); wm = w; }
+		else
+#endif
 		{
 			/* upstream's row loop (as in dp_align_profile), indexed and
 			 * branch-free; all four comparisons are '>' here */
@@ -2447,6 +2774,9 @@ double dp_align_profile_part( dp_workspace *ws, const scoring *sc, const dp_prof
 			}
 			mi = mi_; mpi = mpi_; wm = w;
 		}
+#ifdef PF_SIMD
+		if( pfchk ) pf_check_cmp( &pff, &pra, i, &pfs, mi, wm, ijp );
+#endif
 		lastverticalw[i] = currentw[lgth2-1];
 	}
 
@@ -2454,6 +2784,9 @@ double dp_align_profile_part( dp_workspace *ws, const scoring *sc, const dp_prof
 		char **r1 = xcalloc( icyc, sizeof( char * ) ), **r2 = xcalloc( jcyc, sizeof( char * ) );
 		memcpy( r1, mseq1, icyc * sizeof( char * ) );
 		memcpy( r2, mseq2, jcyc * sizeof( char * ) );
+#ifdef PF_SIMD
+		if( pfon ) pf_prewalk( &pff, ijp, pfchk );
+#endif
 		traceback_part( impmatch, imp, seq1, seq2, r1, r2, ijp, icyc, jcyc, start1, start2, gapmap1, gapmap2, a->gapchar,
 		                warpis, warpjs, warpbase );
 		resultlen = (int)strlen( r1[0] );
