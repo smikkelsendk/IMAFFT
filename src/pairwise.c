@@ -303,6 +303,8 @@ typedef struct lfill {
 	size_t capW, capK;
 	int *prof, *mv, *wrow;  /* per pair: score rows, vertical states, one row's wm */
 	size_t capP, capR;
+	char *tb;               /* gfill_traceback's two strings */
+	size_t capT;
 } lfill;
 
 static int lt_get( const lt_src *src, int i, int j )
@@ -658,8 +660,214 @@ static void lfill_simd( pw_ws *w, lfill *f, const scoring *sc, int thr, const ch
 
 static void lfill_free( lfill *f )
 {
-	free( f->W ); free( f->K ); free( f->prof ); free( f->mv );
+	free( f->W ); free( f->K ); free( f->prof ); free( f->mv ); free( f->tb );
 	memset( f, 0, sizeof *f );
+}
+
+#ifdef LFILL_SIMD
+/* G-INS-i's all-pairs alignment (dp_align11 with head and tail gaps
+ * scored, no shift) on the vector fill.  The recurrence is local_align's
+ * without the threshold, with ">=" ties for the gap starts, no
+ * horizontal extension on the last row (i = lgth1) and no vertical one at
+ * the last column (j = lgth2), and the head gap penalty on row 0 and
+ * column 0.  Integer scores only; the traceback replays the gap starts
+ * (gt_get) as lt_get does.  Returns the score as dp_align11 does: the gap
+ * part of cell (lgth1, lgth2). */
+static void gfill_prep( pw_ws *w, lfill *f, const scoring *sc, const char *seq1, const char *seq2, short slot[256] )
+{
+	int j, *W, *mv, lgth2 = (int)strlen( seq2 ), pen = sc->penalty;
+	lfill_prep( w, f, sc, seq1, seq2, LF_LANES, slot );
+	/* upstream: currentw[j] += fpenalty (j >= 1), then m[j] = currentw[j-1],
+	 * then row 1 starts from initverticalw[0] (no penalty) */
+	W = f->W; mv = f->mv;
+	for( j=1; j<lgth2; j++ ) W[j] += pen;
+	for( j=2; j<=lgth2; j++ ) mv[j] = W[j-1];
+}
+
+#ifdef CMAFFT_SIMD_X86
+__attribute__(( target( "avx2" ) ))
+#endif
+static int gfill_rows( const pw_ws *w, lfill *f, const scoring *sc, const char *seq1, const char *seq2,
+                       const short slot[256] )
+{
+	const int lgth1 = f->lgth1, lgth2 = f->lgth2, stride = f->stride, nb = ( lgth2 + LF_LANES - 1 ) / LF_LANES;
+	const int pen = sc->penalty, pe = sc->penalty_ex;
+	int i, b, k, score = 0;
+	int *W = f->W, *mv = f->mv, *wrow = f->mv + stride, *kx = f->mv + 2*(size_t)stride, *kp = f->mv + 3*(size_t)stride;
+	unsigned char *K = f->K;
+#ifdef CMAFFT_SIMD_X86
+	const __m256i vpen = _mm256_set1_epi32( pen ), vpe = _mm256_set1_epi32( pe );
+	const __m256i vthr = _mm256_set1_epi32( INT_MIN ), vneg = _mm256_set1_epi32( LF_NEG ), nomask = _mm256_setzero_si256();
+#else
+	const int32x4_t vpen = vdupq_n_s32( pen ), vpe = vdupq_n_s32( pe );
+	const int32x4_t vthr = vdupq_n_s32( INT_MIN ), vneg = vdupq_n_s32( LF_NEG );
+	const uint32x4_t nomask = vdupq_n_u32( 0 );
+#endif
+
+	for( i=1; i<=lgth1; i++ )
+	{
+		const int *pw = W + (size_t)( i-1 ) * stride;
+		int *cw = W + (size_t)i * stride;
+		unsigned char *ck = K + (size_t)i * stride;
+		const int *pr = f->prof + (size_t)slot[(unsigned char)seq1[i]] * stride;
+		const int exi = i < lgth1 ? pe : 0;
+		if( i == 1 || i == lgth1 )
+			for( k=0; k<stride; k++ ) { kx[k] = k * exi; kp[k] = k * exi + pen; }
+#ifdef CMAFFT_SIMD_X86
+		{
+			__m256i vmax = vneg, cm = _mm256_set1_epi32( INT_MIN );
+			for( b=0; b+2<=nb; b+=2 )
+			{
+				__m128i ka = lf_ablock( 1 + 8*b, pw, mv, wrow, cw, pr, kx, kp, &cm, &vmax, nomask, 0, vpen, vpe, vthr, vneg );
+				__m128i kb = lf_ablock( 9 + 8*b, pw, mv, wrow, cw, pr, kx, kp, &cm, &vmax, nomask, 0, vpen, vpe, vthr, vneg );
+				_mm_storeu_si128( (__m128i *)( ck + 1 + 8*b ), _mm_packs_epi16( ka, kb ) );
+			}
+			for( ; b<nb; b++ )
+			{
+				__m128i ka = lf_ablock( 1 + 8*b, pw, mv, wrow, cw, pr, kx, kp, &cm, &vmax, nomask, 0, vpen, vpe, vthr, vneg );
+				_mm_storel_epi64( (__m128i *)( ck + 1 + 8*b ), _mm_packs_epi16( ka, ka ) );
+			}
+		}
+#else
+		{
+			int32x4_t vmax = vneg, cm = vdupq_n_s32( INT_MIN );
+			for( b=0; b+2<=nb; b+=2 )
+			{
+				int16x4_t ka = lf_nblock( 1 + 4*b, pw, mv, wrow, cw, pr, kx, kp, &cm, &vmax, nomask, 0, vpen, vpe, vthr, vneg );
+				int16x4_t kb = lf_nblock( 5 + 4*b, pw, mv, wrow, cw, pr, kx, kp, &cm, &vmax, nomask, 0, vpen, vpe, vthr, vneg );
+				vst1_u8( ck + 1 + 4*b, vreinterpret_u8_s8( vmovn_s16( vcombine_s16( ka, kb ) ) ) );
+			}
+			for( ; b<nb; b++ )
+			{
+				int16x4_t ka = lf_nblock( 1 + 4*b, pw, mv, wrow, cw, pr, kx, kp, &cm, &vmax, nomask, 0, vpen, vpe, vthr, vneg );
+				uint32_t k4 = vget_lane_u32( vreinterpret_u32_s8( vmovn_s16( vcombine_s16( ka, ka ) ) ), 0 );
+				memcpy( ck + 1 + 4*b, &k4, 4 );
+			}
+		}
+#endif
+		mv[lgth2] -= pe;   /* no vertical extension at the last column */
+		cw[0] = w->amino_int[(unsigned char)seq2[0]][(unsigned char)seq1[i]] + pen;   /* initverticalw[i] */
+		if( i == lgth1 ) score = wrow[lgth2];
+	}
+	return score;
+}
+
+/* dp_align11's ijp entry at cell (i, j), i, j >= 1 */
+static int gt_get( const lfill *f, int i, int j )
+{
+	switch( f->K[(size_t)i*f->stride+j] )
+	{
+		case LK_DIAG: return 0;
+		case LK_H:
+		{
+			const int *pw = f->W + (size_t)(i-1)*f->stride, exi = i < f->lgth1 ? f->pen_ex : 0;
+			int jj, mi = pw[0], mpi = 0;
+			for( jj=1; jj<j; jj++ )
+			{
+				if( pw[jj-1] >= mi ) { mi = pw[jj-1]; mpi = jj-1; }
+				mi += exi;
+			}
+			return -( j - mpi );
+		}
+		default:
+		{
+			const int ex = j < f->lgth2 ? f->pen_ex : 0;
+			int r, m = j == 1 ? f->w0raw : f->W[j-1], mp = 0;
+			for( r=1; r<i; r++ )
+			{
+				int pv = f->W[(size_t)(r-1)*f->stride+j-1];
+				if( pv >= m ) { m = pv; mp = r-1; }
+				m += ex;
+			}
+			return i - mp;
+		}
+	}
+}
+
+/* traceback11 with tailgp == 1 and no shift; writes the result into
+ * seq1/seq2 (alloclen as dp_align11 checks it) */
+static void gfill_traceback( lfill *f, char *seq1, char *seq2, int alloclen )
+{
+	const int lgth1 = f->lgth1, lgth2 = f->lgth2;
+	char *m1, *m2;
+	int iin = lgth1, jin = lgth2, ifi, jfi, l, k, limk = lgth1 + lgth2 + 1, resultlen;
+	f->tb = grow_buf( f->tb, &f->capT, 2 * (size_t)( lgth1 + lgth2 + 1 ) );
+	m1 = f->tb + lgth1 + lgth2; *m1 = 0;
+	m2 = f->tb + 2 * ( lgth1 + lgth2 ) + 1; *m2 = 0;
+	for( k=0; k<limk; k++ )
+	{
+		int v = iin == 0 ? -( jin + 1 ) : jin == 0 ? iin + 1 : gt_get( f, iin, jin );
+		if( v < 0 ) { ifi = iin-1; jfi = jin+v; }
+		else if( v > 0 ) { ifi = iin-v; jfi = jin-1; }
+		else { ifi = iin-1; jfi = jin-1; }
+		l = iin - ifi;
+		while( --l > 0 ) { *--m1 = seq1[ifi+l]; *--m2 = '-'; k++; }
+		l = jin - jfi;
+		while( --l > 0 ) { *--m1 = '-'; *--m2 = seq2[jfi+l]; k++; }
+		if( iin <= 0 || jin <= 0 ) break;
+		*--m1 = seq1[ifi];
+		*--m2 = seq2[jfi];
+		k++;
+		iin = ifi; jin = jfi;
+	}
+	resultlen = (int)strlen( m1 );
+	if( alloclen < resultlen || resultlen > MAXRESULTLEN )
+	{
+		fprintf( stderr, "alloclen=%d, resultlen=%d, N=%d\n", alloclen, resultlen, MAXRESULTLEN );
+		fprintf( stderr, "LENGTH OVER!\n" );
+		exit( 1 );
+	}
+	strcpy( seq1, m1 );
+	strcpy( seq2, m2 );
+}
+
+static int gfill_ok( const pw_ws *w, const scoring *sc, int lgth1, int lgth2 )
+{
+	long long bound;
+	if( !w->amino_int || sc->trywarp || sc->penalty > 0 || lgth1 < 1 || lgth2 < 1 ) return 0;
+	bound = (long long)( lgth1 + lgth2 + 2 ) * ( w->maxabs + abs( sc->penalty ) + abs( sc->penalty_ex ) );
+	return bound < ( 1LL << 29 );
+}
+#endif
+
+/* dp_align11 for the all-pairs stage with t->w's matrix (dyn), on the
+ * vector fill where it applies */
+static double global_align11( pw_ws *w, dp_workspace *ws, const scoring *sc, double dyn[26][26],
+                              char *seq1, char *seq2, int alloclen, int outgap )
+{
+#ifdef LFILL_SIMD
+	int lgth1 = (int)strlen( seq1 ), lgth2 = (int)strlen( seq2 );
+	if( outgap == 1 && cmafft_simd() && gfill_ok( w, sc, lgth1, lgth2 ) )
+	{
+		short slot[256];
+		double score;
+		char *c1 = NULL, *c2 = NULL;
+		if( !w->lf ) w->lf = xcalloc( 1, sizeof( lfill ) );
+		if( lfill_check() )
+		{
+			c1 = xcalloc( (size_t)alloclen + lgth1 + lgth2 + 2, 1 ); strcpy( c1, seq1 );
+			c2 = xcalloc( (size_t)alloclen + lgth1 + lgth2 + 2, 1 ); strcpy( c2, seq2 );
+		}
+		gfill_prep( w, w->lf, sc, seq1, seq2, slot );
+		score = (double)gfill_rows( w, w->lf, sc, seq1, seq2, slot );
+		gfill_traceback( w->lf, seq1, seq2, alloclen );
+		if( c1 )
+		{
+			double s2 = dp_align11( ws, sc, dyn, c1, c2, alloclen, 1, 1, '-' );
+			if( s2 != score || strcmp( c1, seq1 ) || strcmp( c2, seq2 ) )
+			{
+				fprintf( stderr, "GFILL %d x %d: score %.1f vs %.1f, %s\n", lgth1, lgth2, score, s2,
+				         strcmp( c1, seq1 ) || strcmp( c2, seq2 ) ? "alignment differs" : "alignment same" );
+				exit( 1 );
+			}
+			free( c1 ); free( c2 );
+		}
+		return score;
+	}
+#else
+	(void)w;
+#endif
+	return dp_align11( ws, sc, dyn, seq1, seq2, alloclen, outgap, outgap, '-' );
 }
 
 static double local_align( pw_ws *w, const scoring *sc, double scoreoffset, char *seq1, char *seq2,
@@ -1365,12 +1573,12 @@ static double pw_pair( pw_ctx *c, pw_thread *t, int i, int j, localhom *lhpt )
 		case PAIRWISE_GLOBAL:
 			if( o->naivescore )
 			{
-				dp_align11( t->ws, sc, dyn, aseq0, aseq1, c->alloclen, o->outgap, o->outgap, '-' );
+				global_align11( &t->w, t->ws, sc, dyn, aseq0, aseq1, c->alloclen, o->outgap );
 				pscore = sp_pairscore( sc, aseq0, aseq1, 0 );
 			}
 			else if( o->store_localhom )
 			{
-				pscore = dp_align11( t->ws, sc, dyn, aseq0, aseq1, c->alloclen, o->outgap, o->outgap, '-' );
+				pscore = global_align11( &t->w, t->ws, sc, dyn, aseq0, aseq1, c->alloclen, o->outgap );
 				if( thereisx ) pscore = global_noalign( &t->w, sc->penalty, sc->penalty_ex, c->dseq[i], c->dseq[j] );
 				if( o->specificity > 0.0 )
 				{

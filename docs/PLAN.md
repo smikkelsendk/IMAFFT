@@ -1139,3 +1139,21 @@ set m3gap (local gap parameters of either sign).
 - Reading code through a "drop the debug prints" filter can hide that an
   `if` without braces guarded a print; check such spots in the raw source.
 - `tools/prune_unreachable.sh` must only touch legacy files.
+
+### G-INS-i all-pairs on the vector fill (2026-12-09, branch gfill)
+
+dp_align11 as called by the all-pairs stage (head and tail gaps scored,
+no --allowshift, the run's whole-number matrix) now runs on the L-INS-i
+fill's blocks (lf_ablock / lf_nblock) with the threshold at INT_MIN:
+global_align11 -> gfill_prep / gfill_rows / gfill_traceback.  The
+differences from local_align: ">=" ties for the gap starts (gt_get
+replays them), no horizontal extension on the last row (own kx/kp
+tables), no vertical one at the last column (mv[lgth2] corrected per
+row), the head gap penalty on row 0 and column 0, and the score is the
+gap part of cell (lgth1, lgth2).  Under CMAFFT_LFILL_CHECK every pair is
+also aligned by dp_align11 and score and strings compared.  Identical
+output; i9-13900K P-core, CPU s: BB30013 G-INS-1 2.66 -> 0.68-0.88,
+G-INS-i 5.84 -> 4.05, ITS-like G-INS-1 7.70 -> 1.6-1.95.
+Tests: corpus 169/169 for both builds, default, NOSIMD and LFILL_CHECK;
+fuzz with LFILL_CHECK m3, m3gap, m8addpair, m11profilepair 200/200 each,
+m3 --thread 4 200/200.
