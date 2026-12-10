@@ -1274,3 +1274,31 @@ identical to before and to x86, check mode clean; corpus 169/169
 Other Pi hot spots: match_calc (BB30013 FFT-NS-i 30 %, load-bound) and,
 in ITS-like L-INS-i, the imp matrix (fill 17 %, clear 9.5 %, row adds
 9 %): about 4 MB, beyond the Pi's caches.
+
+--add on very long sequences (2026-12-10).  The memsave profile aligner
+(msalign.c) checked its result with a residue count that took '=' (the
+new-gap character of --add) for a residue; upstream's seqlen counts it
+as a gap.  So --add failed ("bug! hairetsu ga kowareta! (nglen)") once a
+progressive step switched to memsave (len1 * len2 > 30000^2), where
+upstream succeeds; also in CMAFFT v7.526-3.  Found by the real-world
+benchmark; test input: 3 related 28 kb sequences + 10 added, two of them
+unrelated 27 kb (24 s, 5 GB, too large for the corpus): now identical
+to upstream.
+
+Threaded --addfragments / --add with --6merpair (2026-12-10).  The loop
+over the added sequences ran in parallel only when upstream's switch to
+the memsave aligner (a group longer than 50000; then for every later
+sequence, in order) was impossible by a length bound, existing length
++ longest added sequence; SARS-CoV-2 (30 kb + 30 kb) is above it, so
+the Nextstrain-style placement ran on one thread (2000 genomes, 8
+threads: upstream 8.4 s, CMAFFT/IMAFFT 37 s).  Now every sequence first
+runs from alg 'A' in parallel and records whether it switched; results
+before the first one that did are the serial loop's, and from it on the
+loop reruns serially from the original sequences.  Only the --6merpair
+path can switch (with a localhom constraint upstream never switches).
+Identical output: corpus 169/169 both builds; fuzz m4add m4frag
+m8addpair m8fragpair m8mapout m10largeadd (300 each, --thread 0 and 4);
+SARS-CoV-2 placement identical to upstream at 1 and 8 threads; the
+rerun path checked with a test build whose limit was 3000 (the switch
+at the 18th of 40 sequences; --thread 0, 4, 8 identical).  Placement of
+200 genomes on 8 threads: 4.0 -> 0.67 s.

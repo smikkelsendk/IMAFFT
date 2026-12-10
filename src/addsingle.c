@@ -345,6 +345,7 @@ typedef struct {
 	dp_workspace *ws;
 	lh_impmtx imp;          /* Salignmm.c's impmtx, kept across calls */
 	char alg;               /* 'A', or 'M' once a group is very long */
+	char quiet;             /* no message at the switch (a trial run, see add_one) */
 	int full;               /* constraint table is full (njobc x njobc), not "_one" */
 	int nlenmax;            /* longest input row (calcimportance's buffer) */
 } ctx;
@@ -434,7 +435,7 @@ static void treebase( ctx *c, int nseq, int *nlen, char **aseq, const char *merg
 
 		if( !o->nevermemsave && ( !o->constraint && c->alg != 'M' && ( len1 > 50000 || len2 > 50000 ) ) )
 		{
-			fprintf( stderr, "\nlen1=%d, len2=%d, Switching to the memsave mode.\n", len1, len2 );
+			if( !c->quiet ) fprintf( stderr, "\nlen1=%d, len2=%d, Switching to the memsave mode.\n", len1, len2 );
 			c->alg = 'M';
 		}
 
@@ -1039,7 +1040,6 @@ typedef struct {
 	int ***topolc;
 	double **lenc, *effc;
 	localhom **lhc;
-	int ndeleted;
 } add_thread;
 
 typedef struct {
@@ -1054,6 +1054,9 @@ typedef struct {
 	localhom **lh;
 	add_gappos **deletelist;
 	int *istherenewgap, **newgaplist, *follows;
+	int *ndel;              /* deletions per added sequence (--keeplength) */
+	char *switched;         /* the sequence switched to memsave (parallel pass) */
+	int parallel;           /* each sequence starts from alg 'A' */
 	add_thread *th;
 } add_loop;
 
@@ -1124,6 +1127,8 @@ static void add_one( void *vctx, int tid, int iadd )
 	hdist **iscorec;
 
 	if( L->progress && iadd < 500 ) fprintf( stderr, "\rnadd = %d, %d / %d", L->nadd, iadd, L->nadd );
+	if( L->parallel ) a->c.alg = 'A';
+	a->c.quiet = (char)L->parallel;
 
 	for( i=0; i<norg; i++ ) strcpy( bseq[i], L->seq[i] );
 	gappick0( bseq[norg], targetseq );
@@ -1177,7 +1182,7 @@ static void add_one( void *vctx, int tid, int iadd )
 
 	if( o->keeplength )
 	{
-		a->ndeleted += deletenewinsertions_eq( norg, bseq, bseq[norg], L->deletelist+iadd );
+		L->ndel[iadd] = deletenewinsertions_eq( norg, bseq, bseq[norg], L->deletelist+iadd );
 		strcpy( targetseq, bseq[norg] );
 		i = norg;   /* no new gap */
 	}
@@ -1195,6 +1200,7 @@ static void add_one( void *vctx, int tid, int iadd )
 		makenewgaplist( L->newgaplist[iadd], bseq[rep] );
 	}
 	eq2dash1( targetseq );
+	if( L->parallel ) L->switched[iadd] = a->c.alg == 'M';
 }
 
 int addsingle_align( const addsingle_opts *o, const scoring *sc, int njob, char **seqin,
@@ -1319,14 +1325,18 @@ int addsingle_align( const addsingle_opts *o, const scoring *sc, int njob, char 
 	free( tmpseq );
 
 	{
+		/* Upstream's one state carried between the added sequences: once a
+		 * group is longer than 50000, the memsave aligner for the rest of
+		 * the sequences, in order.  With threads, every sequence first runs
+		 * from alg 'A' (in any order) and records whether it switched; the
+		 * results before the first one that did are those of the serial
+		 * loop, and from that one on the loop runs again serially, from the
+		 * original sequences.  Most inputs never switch (a group would have
+		 * to be 50000 columns long). */
 		add_loop L;
-		int maxadd = 0, nth = par_nthreads( o->nthreads );
-		for( iadd=0; iadd<nadd; iadd++ ) if( nlen[norg+iadd] > maxadd ) maxadd = nlen[norg+iadd];
-		/* every group is at most lenfull plus one added sequence long, so
-		 * below this upstream's switch to the memsave aligner (a group
-		 * longer than 50000, then for all later sequences) cannot happen
-		 * and the sequences are independent */
-		if( o->nevermemsave || o->constraint || 2 * ( (long)lenfull + maxadd ) > 50000 ) nth = 1;
+		int nth = par_nthreads( o->nthreads ), first = nadd;
+		char **orig = NULL;
+		if( o->constraint ) nth = 1;
 		if( nth > nadd ) nth = nadd > 0 ? nadd : 1;
 		memset( &L, 0, sizeof L );
 		L.o = o; L.sc = sc; L.t = &t;
@@ -1334,18 +1344,41 @@ int addsingle_align( const addsingle_opts *o, const scoring *sc, int njob, char 
 		L.seq = seq; L.nlen = nlen; L.iscore = iscore; L.nscore = nscore; L.lh = lh;
 		L.alnleninnode = alnleninnode; L.nogaplen = nogaplen;
 		L.deletelist = deletelist; L.istherenewgap = istherenewgap; L.newgaplist = newgaplist; L.follows = follows;
+		L.ndel = xcalloc( nadd > 0 ? nadd : 1, sizeof( int ) );
 		L.progress = nth <= 1;
 		L.th = xcalloc( nth, sizeof( add_thread ) );
 		for( i=0; i<nth; i++ ) add_thread_init( &L, L.th + i );
-		par_for( nth, nadd, add_one, &L );
-		fprintf( stderr, "\n" );
-		c_alg = L.th[0].c.alg;
-		for( i=0; i<nth; i++ )
+		if( nth > 1 && !o->nevermemsave )
 		{
-			ndeleted += L.th[i].ndeleted;
-			add_thread_free( &L, L.th + i );
+			orig = xcalloc( nadd, sizeof( char * ) );
+			for( iadd=0; iadd<nadd; iadd++ )
+			{
+				orig[iadd] = xcalloc( strlen( seq[norg+iadd] ) + 1, 1 );
+				strcpy( orig[iadd], seq[norg+iadd] );
+			}
+			L.switched = xcalloc( nadd, 1 );
+			L.parallel = 1;
 		}
-		free( L.th );
+		par_for( nth, nadd, add_one, &L );
+		if( L.parallel )
+		{
+			for( first=0; first<nadd && !L.switched[first]; first++ ) ;
+			L.parallel = 0;
+			L.th[0].c.alg = 'A';
+			for( iadd=first; iadd<nadd; iadd++ )
+			{
+				strcpy( seq[norg+iadd], orig[iadd] );
+				add_one( &L, 0, iadd );
+			}
+			for( iadd=0; iadd<nadd; iadd++ ) free( orig[iadd] );
+			free( orig ); free( L.switched );
+		}
+		fprintf( stderr, "\n" );
+		/* the serial loop's final state (nth 1, or after the rerun) */
+		c_alg = L.th[0].c.alg;
+		for( iadd=0; iadd<nadd; iadd++ ) ndeleted += L.ndel[iadd];
+		for( i=0; i<nth; i++ ) add_thread_free( &L, L.th + i );
+		free( L.th ); free( L.ndel );
 	}
 	free( alnleninnode ); free( nogaplen );
 
