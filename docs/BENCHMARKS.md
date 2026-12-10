@@ -7,6 +7,39 @@ CMAFFT v7.526-2 (cmafft) gives MAFFT 7.526's output byte for byte; IMAFFT v1.0.0
 - **CPU**: user + system time of all runs, one thread each (the ratio is CMAFFT / IMAFFT, above 1 means IMAFFT is faster). Eight runs at a time, pinned to one hardware thread on each of the 8 performance cores. Two full batches gave ratios up to 5% apart, so differences of a few percent are within run-to-run variation. **Peak mem**: the largest resident memory of any single run.
 - *refused*: CMAFFT, like MAFFT, does not run that combination.
 
+## Real-world cases (2026-12-10)
+
+`tools/worldbench.py` runs typical jobs on public data pinned by accession
+lists and checksums (`tools/worldbench/`; `fetch` downloads it, `run
+--size quick|full` times it). Full size on the i9-13900K, comparing MAFFT
+7.526, CMAFFT (main after v7.526-3) and IMAFFT (main, 4a01fce). **CPU** is
+one thread, pinned; **8 thr** is wall time with `--thread 8`; **output**
+compares the single-thread result with MAFFT's.
+
+| case | job | CPU MAFFT | CPU CMAFFT | CPU IMAFFT | 8 thr MAFFT | 8 thr CMAFFT | 8 thr IMAFFT | IMAFFT mem | output |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| sars2-50 | 50 SARS-CoV-2 genomes, `--auto` | 3.3 s | 1.9 s | 1.6 s | 1.3 s | 0.7 s | 0.6 s | 41 MiB | = MAFFT |
+| sars2-place | 2000 genomes onto the reference, `--keeplength --addfragments` | 51 s | 39 s | 40 s | 8.7 s | 39 s | 6.2 s | 346 MiB | = MAFFT |
+| sars2-many | 4000 genomes, `--auto` | 2129 s | 1508 s | 366 s | 824 s | 959 s | 82 s | 1.1 GiB | differs |
+| 16s | 1000 16S rRNA, FFT-NS-i | 361 s | 337 s | 77 s | 254 s | 210 s | 35 s | 222 MiB | differs |
+| its | 300 fungal ITS, L-INS-i | 371 s | 111 s | 57 s | 68 s | 50 s | 26 s | 151 MiB | = MAFFT |
+| mito | 25 mammal mitogenomes, G-INS-i | 576 s | 198 s | 67 s | 227 s | 50 s | 45 s | 4.7 GiB | differs |
+| kinase | 120 human kinase domains, E-INS-i `--ep 0` | 450 s | 125 s | 82 s | 170 s | 61 s | 51 s | 838 MiB | = MAFFT |
+| family | HomFam ghf13, 12,607 seqs, `--auto` | 157 s | 90 s | 27 s | 31 s | 19 s | 7.9 s | 520 MiB | SP 0.561 / TC 0.316 (MAFFT 0.559 / 0.323) |
+| add | 4000 HomFam Rhodanese seqs `--add`ed to the reference | 7.9 s | 5.0 s | 3.0 s | 3.2 s | 2.5 s | 2.1 s | 75 MiB | differs |
+
+- IMAFFT is 1.3x (small jobs) to 6x (4000 genomes) faster than MAFFT on
+  one thread, and 1.4-11x faster with 8 threads.
+- CMAFFT's `--addfragments` ignores `--thread` on sequences this long (39 s
+  where MAFFT takes 8.7 s). Fixed in IMAFFT (6.2 s, same output); CMAFFT
+  still has it, as it has the `--add` crash on long sequences
+  ("hairetsu ga kowareta (nglen)") fixed in IMAFFT at the same time.
+- With 8 threads, G-INS-i on mitogenomes needs about 28 GiB in all three.
+- The iterative modes give a different alignment with threads than without
+  in MAFFT too; IMAFFT's threaded output equals CMAFFT's.
+- Where IMAFFT's output differs there is no reference alignment, except for
+  `family`: level on SP, slightly lower on TC.
+
 ## BAliBASE 3
 
 All 386 reference alignments (RV11-RV50); SP and TC from BAliBASE's own `bali_score` (core blocks).

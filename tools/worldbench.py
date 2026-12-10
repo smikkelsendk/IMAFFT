@@ -323,7 +323,10 @@ def case_inputs(case, size):
     if "homfam_add" in case:
         fam = case["homfam_add"]
         ref = [(n, s.replace(".", "-").upper()) for n, s in read_fasta(homfam_raw(fam, "ref"))]
-        new = spread(read_fasta(homfam_raw(fam, "test-only")), case["n"][k])
+        # upstream MAFFT rejects U (selenocysteine) and other rare letters
+        test = [(n, s) for n, s in read_fasta(homfam_raw(fam, "test-only"))
+                if not set(s.upper()) & set("UOJ")]
+        new = spread(test, case["n"][k])
         add = os.path.join(d, name + ".add.fa")
         if not os.path.exists(add):
             write_fasta(main, ref)
