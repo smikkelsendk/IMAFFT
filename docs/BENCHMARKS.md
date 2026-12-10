@@ -28,8 +28,8 @@ compares the single-thread result with MAFFT's.
 | family | HomFam ghf13, 12,607 seqs, `--auto` | 157 s | 90 s | 27 s | 31 s | 19 s | 7.9 s | 520 MiB | SP 0.561 / TC 0.316 (MAFFT 0.559 / 0.323) |
 | add | 4000 HomFam Rhodanese seqs `--add`ed to the reference | 7.9 s | 5.0 s | 3.0 s | 3.2 s | 2.5 s | 2.1 s | 75 MiB | differs |
 
-- IMAFFT is 1.3x (small jobs) to 6x (4000 genomes) faster than MAFFT on
-  one thread, and 1.4-11x faster with 8 threads.
+- IMAFFT is 1.3x (placement) to 8.6x (G-INS-i) faster than MAFFT on
+  one thread, and 1.4-10x faster with 8 threads.
 - CMAFFT's `--addfragments` ignores `--thread` on sequences this long (39 s
   where MAFFT takes 8.7 s). Fixed in IMAFFT (6.2 s, same output); CMAFFT
   still has it, as it has the `--add` crash on long sequences
