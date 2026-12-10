@@ -782,10 +782,12 @@ static void ms_createfgresult( double *gapfresult, double eff1, double eff2, con
 	}
 }
 
+/* upstream's seqlen: '=' (the new-gap character of --add) is a gap too
+ * (input never holds '=', see seqio.c) */
 static int nongaplen( const char *s )
 {
 	int n = 0;
-	for( ; *s; s++ ) if( *s != '-' ) n++;
+	for( ; *s; s++ ) if( *s != '-' && *s != '=' ) n++;
 	return n;
 }
 
