@@ -54,8 +54,9 @@ struct fft_state {
 	int last_n, *bitrev;
 	double *sintbl;
 	/* alignable_region() */
-	double *stra, threshold, *prf1, *prf2;
+	double *stra, threshold, *col1, *col2;
 	int stralloc, *hat1, *hat2;
+	size_t capcol1, capcol2;
 	/* block_align() */
 	int bcrosssize, *result1, *result2, *ocut1, *ocut2, **track;
 	double **bcross;
@@ -65,6 +66,15 @@ struct fft_state {
 	/* the drivers' string rows, kept between calls (rowpool) */
 	struct rowpool { char **row; int nrows, cap; } pres1, pres2, ptmp1, ptmp2, pseq1, pseq2;
 };
+
+/* strcat( res[j], seg[j] ) for each row, where every res[j] is totallen
+ * long (the rows of an alignment): writes at the end instead of scanning
+ * to it, which made long FFT merges quadratic in the number of segments */
+static void append_segment( char **res, char **seg, int n, int totallen )
+{
+	int j;
+	for( j=0; j<n; j++ ) memcpy( res[j] + totallen, seg[j], strlen( seg[j] ) + 1 );
+}
 
 static void *xcalloc( size_t n, size_t sz )
 {
@@ -179,7 +189,7 @@ void fft_state_free( struct fft_state *f )
 	free( f->sorted1 ); free( f->sorted2 );
 	free_dmtx( f->crossscore, f->crossscoresize );
 	free( f->bitrev ); free( f->sintbl );
-	free( f->stra ); free( f->prf1 ); free( f->prf2 ); free( f->hat1 ); free( f->hat2 );
+	free( f->stra ); free( f->col1 ); free( f->col2 ); free( f->hat1 ); free( f->hat2 );
 	free( f->result1 ); free( f->result2 ); free( f->ocut1 ); free( f->ocut2 );
 	if( f->track ) for( i=0; i<f->bcrosssize; i++ ) free( f->track[i] );
 	free( f->track );
@@ -347,17 +357,43 @@ static double total_eff( int clus1, int clus2, const double *eff1, const double 
 	return totaleff;
 }
 
-static int alignable_region( struct fft_state *f, const scoring *sc, int clus1, int clus2,
-                             char **seq1, char **seq2, const double *eff1, const double *eff2, double totaleff, segment *seg )
+/* the column profiles of one group: col[c*nalphabets + a] = the sum of
+ * eff[j] over the rows j with letter a in column c, added in the order
+ * j = 0, 1, ... (as alignable_region did per candidate; the candidates of a
+ * merge only shift the columns, so the drivers compute them once) */
+static const double *column_profiles( double **buf, size_t *cap, const scoring *sc, int clus, char **seq,
+                                      const double *eff, int len )
+{
+	size_t need = (size_t)( len > 0 ? len : 1 ) * sc->nalphabets;
+	int j, c, c0, na = sc->nalphabets;
+	double *col;
+	if( *cap < need ) { free( *buf ); *buf = xcalloc( need, sizeof( double ) ); *cap = need; }
+	col = *buf;
+	memset( col, 0, need * sizeof( double ) );
+	for( c0=0; c0<len; c0+=64 )   /* 64 columns at a time: their sums stay in L1 */
+	{
+		int c1 = len - c0 < 64 ? len : c0 + 64;
+		for( j=0; j<clus; j++ )
+		{
+			const unsigned char *p = (const unsigned char *)seq[j];
+			double e = eff[j];
+			for( c=c0; c<c1; c++ ) col[(size_t)c*na+sc->amino_n[p[c]]] += e;
+		}
+	}
+	return col;
+}
+
+/* col1 and col2 from column_profiles, already at the candidate's first
+ * columns; l1, l2: the columns left from there */
+static int alignable_region( struct fft_state *f, const scoring *sc, const double *col1, const double *col2,
+                             int l1, int l2, double totaleff, segment *seg )
 {
 	int i, j, k, status, starttmp = 0, value = 0, len, maxlen, length = 0, pre1, pre2;
-	int nalphabets = sc->nalphabets, l1 = (int)strlen( seq1[0] ), l2 = (int)strlen( seq2[0] );
+	int nalphabets = sc->nalphabets;
 	double score, cumscore, *stra;
 
-	if( !f->prf1 )
+	if( !f->hat1 )
 	{
-		f->prf1 = xcalloc( 4 * nalphabets, sizeof( double ) );   /* four columns */
-		f->prf2 = xcalloc( 4 * nalphabets, sizeof( double ) );
 		f->hat1 = xcalloc( nalphabets+1, sizeof( int ) );
 		f->hat2 = xcalloc( nalphabets+1, sizeof( int ) );
 	}
@@ -375,46 +411,7 @@ static int alignable_region( struct fft_state *f, const scoring *sc, int clus1, 
 
 	for( i=0; i<len; i++ )
 	{
-		/* the column profiles, four columns at a time: four independent
-		 * chains of additions, each in the order j = 0, 1, ... as before */
-		if( ( i & 3 ) == 0 )
-		{
-			int c, w = len - i < 4 ? len - i : 4;
-			for( c=0; c<4; c++ )
-				for( j=0; j<nalphabets; j++ )
-				{
-					f->prf1[c*nalphabets+j] = 0.0;
-					f->prf2[c*nalphabets+j] = 0.0;
-				}
-			if( w == 4 )
-			{
-				for( j=0; j<clus1; j++ )
-				{
-					const unsigned char *p = (const unsigned char *)seq1[j] + i;
-					double e = eff1[j];
-					f->prf1[sc->amino_n[p[0]]] += e;
-					f->prf1[nalphabets+sc->amino_n[p[1]]] += e;
-					f->prf1[2*nalphabets+sc->amino_n[p[2]]] += e;
-					f->prf1[3*nalphabets+sc->amino_n[p[3]]] += e;
-				}
-				for( j=0; j<clus2; j++ )
-				{
-					const unsigned char *p = (const unsigned char *)seq2[j] + i;
-					double e = eff2[j];
-					f->prf2[sc->amino_n[p[0]]] += e;
-					f->prf2[nalphabets+sc->amino_n[p[1]]] += e;
-					f->prf2[2*nalphabets+sc->amino_n[p[2]]] += e;
-					f->prf2[3*nalphabets+sc->amino_n[p[3]]] += e;
-				}
-			}
-			else
-				for( c=0; c<w; c++ )
-				{
-					for( j=0; j<clus1; j++ ) f->prf1[c*nalphabets+sc->amino_n[(unsigned char)seq1[j][i+c]]] += eff1[j];
-					for( j=0; j<clus2; j++ ) f->prf2[c*nalphabets+sc->amino_n[(unsigned char)seq2[j][i+c]]] += eff2[j];
-				}
-		}
-		const double *prf1 = f->prf1 + ( i & 3 ) * nalphabets, *prf2 = f->prf2 + ( i & 3 ) * nalphabets;
+		const double *prf1 = col1 + (size_t)i * nalphabets, *prf2 = col2 + (size_t)i * nalphabets;
 
 		pre1 = pre2 = nalphabets;
 		for( j=25; j>=0; j-- )
@@ -726,7 +723,7 @@ double dp_falign( dp_workspace *ws, const scoring *sc, const dp_fft_args *fa,
 {
 	struct fft_state *f;
 	int i, j, k, l, m, maxk, nlen, nlen2, nlentmp, len1, len2, lag, tmpint, count, totallen, headgp, tailgp;
-	char **result1, **result2, **tmpres1, **tmpres2, **tmpptr1, **tmpptr2, **tmpseq1, **tmpseq2;
+	char **result1, **result2, **tmpres1, **tmpres2, **tmpseq1, **tmpseq2;
 	char *sgap1, *egap1, *sgap2, *egap2;
 	double totalscore, totaleff;
 	dp_profile_args pa;
@@ -750,8 +747,6 @@ double dp_falign( dp_workspace *ws, const scoring *sc, const dp_fft_args *fa,
 	egap1 = xcalloc( clus1+1, 1 );
 	sgap2 = xcalloc( clus2+1, 1 );
 	egap2 = xcalloc( clus2+1, 1 );
-	tmpptr1 = xcalloc( clus1, sizeof( char * ) );
-	tmpptr2 = xcalloc( clus2, sizeof( char * ) );
 
 	if( !fa->kobetsubunkatsu ) grow_signal( f, nlen );
 
@@ -812,13 +807,18 @@ double dp_falign( dp_workspace *ws, const scoring *sc, const dp_fft_args *fa,
 		maxk = NKOUHO;
 
 	totaleff = total_eff( clus1, clus2, eff1, eff2 );
+	const double *col1, *col2;
+	col1 = column_profiles( &f->col1, &f->capcol1, sc, clus1, seq1, eff1, len1 );
+	col2 = column_profiles( &f->col2, &f->capcol2, sc, clus2, seq2, eff2, len2 );
 	for( k=0; k<maxk; k++ )
 	{
 		lag = f->kouho[k];
 		if( lag <= -len1 || len2 <= lag ) continue;
-		for( i=0; i<clus1; i++ ) tmpptr1[i] = lag > 0 ? seq1[i] : seq1[i] - lag;
-		for( i=0; i<clus2; i++ ) tmpptr2[i] = lag > 0 ? seq2[i] + lag : seq2[i];
-		tmpint = alignable_region( f, sc, clus1, clus2, tmpptr1, tmpptr2, eff1, eff2, totaleff, f->seg+count );
+		{
+			int o1 = lag > 0 ? 0 : -lag, o2 = lag > 0 ? lag : 0;
+			tmpint = alignable_region( f, sc, col1 + (size_t)o1 * sc->nalphabets, col2 + (size_t)o2 * sc->nalphabets,
+			                           len1 - o1, len2 - o2, totaleff, f->seg+count );
+		}
 		if( count+tmpint > MAXSEG-3 ) { fprintf( stderr, "TOO MANY SEGMENTS.\n" ); exit( 1 ); }
 		if( tmpint == 0 ) break;
 		while( tmpint-- > 0 )
@@ -950,8 +950,8 @@ double dp_falign( dp_workspace *ws, const scoring *sc, const dp_fft_args *fa,
 			fprintf( stderr, "LENGTH OVER in Falign\n " );
 			exit( 1 );
 		}
-		for( j=0; j<clus1; j++ ) strcat( result1[j], tmpres1[j] );
-		for( j=0; j<clus2; j++ ) strcat( result2[j], tmpres2[j] );
+		append_segment( result1, tmpres1, clus1, totallen );
+		append_segment( result2, tmpres2, clus2, totallen );
 		totallen += nlen;
 	}
 
@@ -959,7 +959,6 @@ double dp_falign( dp_workspace *ws, const scoring *sc, const dp_fft_args *fa,
 	for( j=0; j<clus2; j++ ) strcpy( seq2[j], result2[j] );
 
 	free( sgap1 ); free( egap1 ); free( sgap2 ); free( egap2 );
-	free( tmpptr1 ); free( tmpptr2 );
 	pool_trim( f );
 	return totalscore;
 }
@@ -971,7 +970,7 @@ double dp_falign_long( dp_workspace *ws, const scoring *sc, const dp_fft_args *f
 	struct fft_state *f = get_state( ws, sc, fa );
 	int i, j, k, l, m, maxk, nlen, nlen2, nlentmp, len1, len2, lag, tmpint, count, count0, totallen, headgp, tailgp;
 	int nkouho = 0;
-	char **result1, **result2, **tmpres1, **tmpres2, **tmpptr1, **tmpptr2, **tmpseq1, **tmpseq2;
+	char **result1, **result2, **tmpres1, **tmpres2, **tmpseq1, **tmpseq2;
 	char *sgap1, *egap1, *sgap2, *egap2;
 	int *cut1 = f->cut1, *cut2 = f->cut2;
 	double totalscore, totaleff;
@@ -994,8 +993,6 @@ double dp_falign_long( dp_workspace *ws, const scoring *sc, const dp_fft_args *f
 	egap1 = xcalloc( clus1+1, 1 );
 	sgap2 = xcalloc( clus2+1, 1 );
 	egap2 = xcalloc( clus2+1, 1 );
-	tmpptr1 = xcalloc( clus1, sizeof( char * ) );
-	tmpptr2 = xcalloc( clus2, sizeof( char * ) );
 
 	if( !fa->kobetsubunkatsu ) grow_signal( f, nlen );
 
@@ -1059,13 +1056,18 @@ double dp_falign_long( dp_workspace *ws, const scoring *sc, const dp_fft_args *f
 		maxk = nkouho;
 
 	totaleff = total_eff( clus1, clus2, eff1, eff2 );
+	const double *col1, *col2;
+	col1 = column_profiles( &f->col1, &f->capcol1, sc, clus1, seq1, eff1, len1 );
+	col2 = column_profiles( &f->col2, &f->capcol2, sc, clus2, seq2, eff2, len2 );
 	for( k=0; k<maxk; k++ )
 	{
 		lag = f->kouho_long[k];
 		if( lag <= -len1 || len2 <= lag ) continue;
-		for( i=0; i<clus1; i++ ) tmpptr1[i] = lag > 0 ? seq1[i] : seq1[i] - lag;
-		for( i=0; i<clus2; i++ ) tmpptr2[i] = lag > 0 ? seq2[i] + lag : seq2[i];
-		tmpint = alignable_region( f, sc, clus1, clus2, tmpptr1, tmpptr2, eff1, eff2, totaleff, f->seg+count );
+		{
+			int o1 = lag > 0 ? 0 : -lag, o2 = lag > 0 ? lag : 0;
+			tmpint = alignable_region( f, sc, col1 + (size_t)o1 * sc->nalphabets, col2 + (size_t)o2 * sc->nalphabets,
+			                           len1 - o1, len2 - o2, totaleff, f->seg+count );
+		}
 		if( count+tmpint > MAXSEG-3 ) { fprintf( stderr, "TOO MANY SEGMENTS.\n" ); exit( 1 ); }
 		while( tmpint-- > 0 )
 		{
@@ -1214,8 +1216,8 @@ double dp_falign_long( dp_workspace *ws, const scoring *sc, const dp_fft_args *f
 			fprintf( stderr, "LENGTH OVER in Falign\n " );
 			exit( 1 );
 		}
-		for( j=0; j<clus1; j++ ) strcat( result1[j], tmpres1[j] );
-		for( j=0; j<clus2; j++ ) strcat( result2[j], tmpres2[j] );
+		append_segment( result1, tmpres1, clus1, totallen );
+		append_segment( result2, tmpres2, clus2, totallen );
 		totallen += nlen;
 	}
 
@@ -1223,7 +1225,6 @@ double dp_falign_long( dp_workspace *ws, const scoring *sc, const dp_fft_args *f
 	for( j=0; j<clus2; j++ ) strcpy( seq2[j], result2[j] );
 
 	free( sgap1 ); free( egap1 ); free( sgap2 ); free( egap2 );
-	free( tmpptr1 ); free( tmpptr2 );
 	pool_trim( f );
 	return totalscore;
 }
@@ -1285,7 +1286,10 @@ double dp_falign_localhom( dp_workspace *ws, const scoring *sc, const dp_fft_arg
 
 	/* kobetsubunkatsu: one candidate, lag 0 */
 	count = 0;
-	tmpint = alignable_region( f, sc, clus1, clus2, seq1, seq2, eff1, eff2, total_eff( clus1, clus2, eff1, eff2 ), f->seg );
+	tmpint = alignable_region( f, sc,
+	                           column_profiles( &f->col1, &f->capcol1, sc, clus1, seq1, eff1, len1 ),
+	                           column_profiles( &f->col2, &f->capcol2, sc, clus2, seq2, eff2, len2 ),
+	                           len1, len2, total_eff( clus1, clus2, eff1, eff2 ), f->seg );
 	if( tmpint > MAXSEG-3 ) { fprintf( stderr, "TOO MANY SEGMENTS.\n" ); exit( 1 ); }
 	while( tmpint-- > 0 )
 	{
@@ -1381,8 +1385,8 @@ double dp_falign_localhom( dp_workspace *ws, const scoring *sc, const dp_fft_arg
 			fprintf( stderr, "LENGTH OVER in Falign\n " );
 			exit( 1 );
 		}
-		for( j=0; j<clus1; j++ ) strcat( result1[j], tmpres1[j] );
-		for( j=0; j<clus2; j++ ) strcat( result2[j], tmpres2[j] );
+		append_segment( result1, tmpres1, clus1, totallen );
+		append_segment( result2, tmpres2, clus2, totallen );
 		totallen += nlen;
 	}
 
