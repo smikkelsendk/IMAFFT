@@ -1311,3 +1311,13 @@ FFT-NS-2 2.1 / 1.5, FFT-NS-i 21.1 / 7.4, L-INS-i 35.1 / 14.9, G-INS-i
 30.7 / 13.1, E-INS-i 35.4 / 14.3, parttree 2.0 / 2.2 (MAFFT 146.5, 8.7,
 77.8, 190.8, 176.7, 191.5, 8.9).  CMAFFT v7.526-4 took every speedup here
 that keeps MAFFT's output; the real-world comparison is in BENCHMARKS.md.
+
+### From CMAFFT v7.526-6 (2026-12-11)
+
+Cherry-picked: L/G/E-INS-i thread counts capped so their DP matrices fit
+in half the memory (par_cap_memory in tbfast), and FFT merges without the
+quadratic segment append and with column profiles once per merge.  Output
+unchanged (gate: corpus 169 compat and release, fuzz, BAliBASE 386 x 7
+identical).  worldbench full, v1.1.0 -> this, i9-13900K: sars2-many one
+thread 368.9 -> 325.1 s, 8 threads 80.4 -> 61.8 s wall; mito G-INS-i same
+time, 8 threads 29.8 -> 27.0 GB peak.
