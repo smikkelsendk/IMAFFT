@@ -9,6 +9,40 @@ official MAFFT release and not endorsed by MAFFT's author. For
 MAFFT-identical output use [CMAFFT](https://github.com/smikkelsendk/CMAFFT).
 Please cite MAFFT for the algorithms.
 
+## Changes since v1.0.0
+
+Faster, with the same alignments, plus two bug fixes.
+
+- The all-pairs alignments of L-INS-i, G-INS-i and E-INS-i run on vector
+  instructions: AVX2 on x86-64 processors that have it (chosen at run
+  time), NEON on arm64. Iterative refinement does less work per step, on
+  arm64 too, and repeated sequences are aligned once.
+- Fixed: `--add` with long sequences (such as whole viral genomes) failed
+  with "hairetsu ga kowareta (nglen)" where MAFFT succeeds.
+- Fixed: `--addfragments`, `--addfull` and `--addlong` without a pair
+  option (as with `--auto`) ignored `--thread`.
+
+BAliBASE 3, the 24 inputs with at least 80 sequences, total wall time on
+one thread, i9-13900K (MAFFT 7.526 in brackets): `--auto` 25.0 s (146.5 s),
+FFT-NS-i 21.1 s (77.8 s), L-INS-i 35.1 s (190.8 s), G-INS-i 30.7 s
+(176.7 s), E-INS-i 35.4 s (191.5 s); with 16 threads 10-14x MAFFT's speed.
+
+Real-world jobs on public data (`tools/worldbench.py`), CPU time on one
+thread / wall time with `--thread 8`:
+
+| job | MAFFT 7.526 | IMAFFT v1.1.0 |
+|---|---|---|
+| 4000 SARS-CoV-2 genomes, `--auto` | 2129 / 824 s | 368 / 81 s |
+| placing 2000 genomes on the reference (`--addfragments`) | 51 / 8.7 s | 40 / 6.3 s |
+| 1000 16S rRNA, FFT-NS-i | 361 / 254 s | 77 / 36 s |
+| 300 fungal ITS, L-INS-i | 371 / 68 s | 57 / 26 s |
+| 25 mammal mitogenomes, G-INS-i | 576 / 227 s | 67 / 45 s |
+| 120 human kinase domains, E-INS-i | 450 / 170 s | 81 / 50 s |
+| HomFam ghf13 (12,607 sequences), `--auto` | 157 / 31 s | 27 / 7.6 s |
+
+The vector fill and the refinement ideas come from Josh Walker and Alan
+Rockefeller's fork of MAFFT (github.com/joshuaowalker/mafft).
+
 ## What differs from MAFFT 7.526 (and CMAFFT)
 
 IMAFFT changes MAFFT's behaviour only where a benchmark shows a gain

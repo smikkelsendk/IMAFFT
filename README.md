@@ -59,28 +59,33 @@ In short: the same quality where MAFFT already does well, better
 PartTree and very large `--auto` runs, faster on larger inputs, and more
 memory where that buys speed or quality.
 
+The CPU times in this table are against CMAFFT v7.526-2. CMAFFT v7.526-4
+has since taken every IMAFFT speedup that keeps MAFFT's output, so the
+two now run at the same speed on most jobs; IMAFFT stays ahead where it
+departs from MAFFT, e.g. 4000 SARS-CoV-2 genomes with `--auto`: 2.1x on
+one thread, 6.8x with 8 threads (docs/BENCHMARKS.md, real-world cases).
+
 ## Performance
 
 Wall time on an Intel i9-13900K, compared with MAFFT 7.526 run the default
-way (single-threaded). Measured with CMAFFT v7.526-1, the MAFFT-identical
-code IMAFFT started from; IMAFFT has had further speed work since (e.g.
-FFT-NS-2 on the HomFam family aat: 453 s -> 130 s on one thread). Where IMAFFT
-deliberately does more work, such as `--auto` keeping the full guide tree
-for 20,000-50,000 sequences, it can be slower than these figures.
+way (single-threaded). IMAFFT's alignments are MAFFT's here apart from a
+few cases (PartTree's larger groups change every PartTree output).
 
 BAliBASE 3, the 24 inputs with at least 80 sequences, total time:
 
 | mode | MAFFT | 1 thread | 16 threads |
 |---|---|---|---|
-| `--auto` (L-INS-i here) | 146.5 s | 92.2 s (1.6x) | 21.7 s (6.8x) |
-| FFT-NS-2 (default) | 8.7 s | 2.5 s (3.5x) | 1.5 s (5.7x) |
-| FFT-NS-i | 77.8 s | 45.7 s (1.7x) | 12.9 s (6.0x) |
-| L-INS-i | 190.8 s | 117.1 s (1.6x) | 29.5 s (6.5x) |
-| G-INS-i | 176.7 s | 76.2 s (2.3x) | 24.3 s (7.3x) |
-| E-INS-i | 191.5 s | 137.6 s (1.4x) | 31.1 s (6.2x) |
-| `--parttree` | 8.9 s | 2.6 s (3.4x) | 2.3 s (3.9x) |
+| `--auto` (L-INS-i here) | 146.5 s | 25.0 s (5.9x) | 10.4 s (14x) |
+| FFT-NS-2 (default) | 8.7 s | 2.1 s (4.2x) | 1.5 s (5.7x) |
+| FFT-NS-i | 77.8 s | 21.1 s (3.7x) | 7.4 s (10x) |
+| L-INS-i | 190.8 s | 35.1 s (5.4x) | 14.9 s (13x) |
+| G-INS-i | 176.7 s | 30.7 s (5.8x) | 13.1 s (13x) |
+| E-INS-i | 191.5 s | 35.4 s (5.4x) | 14.3 s (13x) |
+| `--parttree` | 8.9 s | 2.0 s (4.5x) | 2.2 s (4.1x) |
 
-Larger inputs (HomFam families and others):
+Larger inputs (HomFam families and others; measured with v1.0.0's
+predecessor, CMAFFT v7.526-1; real-world jobs with the current version are
+in [docs/BENCHMARKS.md](docs/BENCHMARKS.md)):
 
 | input | MAFFT | 1 thread | 16 threads |
 |---|---|---|---|
@@ -88,7 +93,7 @@ Larger inputs (HomFam families and others):
 | `--auto`, HomFam rrm (27,610 sequences) | 225 s | 92 s (2.4x) | 12 s (19x) |
 | `--addfragments`, 300 aligned + 1000 fragments | 46.7 s | 32.6 s (1.4x) | 3.6 s (13x) |
 
-Expect roughly 1.5-3x on one thread and 4-12x with 16 threads, more on
+Expect roughly 3.5-6x on one thread and 6-14x with 16 threads, more on
 large inputs; very small inputs mostly gain MAFFT's script start-up time
 (~0.2 s per run). Threads cost memory: with 16 threads a few hundred MiB on
 typical inputs (MAFFT single-threaded: tens of MiB), and 1-2 GiB for

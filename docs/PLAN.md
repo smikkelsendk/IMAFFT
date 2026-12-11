@@ -1302,3 +1302,12 @@ SARS-CoV-2 placement identical to upstream at 1 and 8 threads; the
 rerun path checked with a test build whose limit was 3000 (the switch
 at the 18th of 40 sequences; --thread 0, 4, 8 identical).  Placement of
 200 genomes on 8 threads: 4.0 -> 0.67 s.
+
+### v1.1.0 (2026-12-11)
+
+Release prep: README speed table remeasured (24 BAliBASE inputs >= 80
+sequences, -j 1, idle i9-13900K), one thread / 16: auto 25.0 / 10.4,
+FFT-NS-2 2.1 / 1.5, FFT-NS-i 21.1 / 7.4, L-INS-i 35.1 / 14.9, G-INS-i
+30.7 / 13.1, E-INS-i 35.4 / 14.3, parttree 2.0 / 2.2 (MAFFT 146.5, 8.7,
+77.8, 190.8, 176.7, 191.5, 8.9).  CMAFFT v7.526-4 took every speedup here
+that keeps MAFFT's output; the real-world comparison is in BENCHMARKS.md.
