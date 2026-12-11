@@ -1321,3 +1321,4 @@ unchanged (gate: corpus 169 compat and release, fuzz, BAliBASE 386 x 7
 identical).  worldbench full, v1.1.0 -> this, i9-13900K: sars2-many one
 thread 368.9 -> 325.1 s, 8 threads 80.4 -> 61.8 s wall; mito G-INS-i same
 time, 8 threads 29.8 -> 27.0 GB peak.
+Pi 5 check and CI before tagging; released as v1.1.1.

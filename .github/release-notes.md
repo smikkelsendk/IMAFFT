@@ -9,7 +9,21 @@ official MAFFT release and not endorsed by MAFFT's author. For
 MAFFT-identical output use [CMAFFT](https://github.com/smikkelsendk/CMAFFT).
 Please cite MAFFT for the algorithms.
 
-## Changes since v1.0.0
+## Changes since v1.1.0
+
+Faster on long sequences and safer with threads; the same alignments.
+
+- Merging large groups of long sequences (FFT-NS, `--auto` on whole
+  genomes) does less work. 4000 SARS-CoV-2 genomes, `--auto`, Intel
+  i9-13900K: 369 -> 325 s on one thread, 80 -> 62 s wall with
+  `--thread 8` (MAFFT 7.526: 2129 s on one thread).
+- L-INS-i, G-INS-i and E-INS-i on long sequences need large DP matrices
+  for every thread (25 mitochondrial genomes, G-INS-i: ~4 GB per thread).
+  IMAFFT now uses fewer threads than asked where they would not fit in
+  half of the memory, instead of running out of it. On a Raspberry Pi 5
+  (8 GB), `--thread 4` on those genomes peaks at 5 GB (before: ~17 GB).
+
+## Changes in v1.1.0
 
 Faster, with the same alignments, plus two bug fixes.
 

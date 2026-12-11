@@ -38,7 +38,7 @@
 #include "kmer.h"
 #include "validate.h"
 
-#define IMAFFT_VERSION "v1.1.0 (based on MAFFT 7.526)"
+#define IMAFFT_VERSION "v1.1.1 (based on MAFFT 7.526)"
 
 /* ------------------------------------------------------------------------ */
 /* small helpers                                                             */
