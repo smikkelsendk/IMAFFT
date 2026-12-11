@@ -99,7 +99,11 @@ large inputs; very small inputs mostly gain MAFFT's script start-up time
 typical inputs (MAFFT single-threaded: tens of MiB), and 1-2 GiB for
 iterative refinement of long alignments (thousands of columns). Refinement
 uses at most 8 threads (4 for L/G/E-INS-i and long alignments) unless
-`--threadit N` says otherwise.
+`--threadit N` says otherwise. L/G/E-INS-i on long sequences need full DP
+matrices per thread, about 14 bytes per cell of the longest sequence
+squared (25 mitochondrial genomes of ~17,000 bases, G-INS-i: ~4 GB per
+thread, ~5 GB on one); CMAFFT then uses fewer threads than asked, so that
+they fit in half of the memory.
 
 ## Getting it
 

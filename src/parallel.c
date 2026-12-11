@@ -25,6 +25,23 @@ int par_nthreads( int nthreads )
 	return nthreads > 1 ? nthreads : 1;
 }
 
+int par_cap_memory( int nthreads, double bytes_per_thread )
+{
+	double mem = 0;
+	int fit;
+#ifdef _WIN32
+	MEMORYSTATUSEX st;
+	st.dwLength = sizeof st;
+	if( GlobalMemoryStatusEx( &st ) ) mem = (double)st.ullTotalPhys;
+#else
+	long pages = sysconf( _SC_PHYS_PAGES ), size = sysconf( _SC_PAGESIZE );
+	if( pages > 0 && size > 0 ) mem = (double)pages * size;
+#endif
+	if( nthreads <= 1 || mem <= 0 || bytes_per_thread <= 0 ) return nthreads;
+	fit = mem / 2 / bytes_per_thread < nthreads ? (int)( mem / 2 / bytes_per_thread ) : nthreads;
+	return fit > 1 ? fit : 1;
+}
+
 static void fatal_oom( void )
 {
 	fprintf( stderr, "imafft: cannot start threads\n" );

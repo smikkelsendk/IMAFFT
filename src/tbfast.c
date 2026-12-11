@@ -233,6 +233,23 @@ static int tb_step( void *vctx, int tid, int l )
 	return 0;
 }
 
+/* Each thread of the all-pairs stage and of the merges holds full DP
+ * matrices for the pair it aligns: about TB_PAIR_BYTES and TB_MERGE_BYTES
+ * per cell of the longest sequence squared (25 mitochondrial genomes of
+ * ~17,000 bases, G-INS-i: 1.6 GiB and 4 GiB per thread).  The thread
+ * counts are capped to fit in half the memory (par_cap_memory); the
+ * thread count never changes the output. */
+#define TB_PAIR_BYTES  6.5
+#define TB_MERGE_BYTES 14.0
+
+static double sq_len( int nseq, char **seq )
+{
+	double m = 0;
+	int i;
+	for( i=0; i<nseq; i++ ) { double l = (double)strlen( seq[i] ); if( l > m ) m = l; }
+	return m * m;
+}
+
 /* treebase() with constraint == 2, alg 'A' */
 static void merge_along_tree( const tbfast_opts *o, const scoring *sc, int nseq, char **aseq, int *alloclen,
                               const guide_step *steps, const double *eff, localhom **lh, const char *mergeoralign )
@@ -243,6 +260,7 @@ static void merge_along_tree( const tbfast_opts *o, const scoring *sc, int nseq,
 
 	if( nthreads > nseq / 2 ) nthreads = nseq / 2 > 1 ? nseq / 2 : 1;
 	if( o->nadd ) nthreads = 1;   /* upstream: nthreadtb > 0 && nadd == 0 */
+	nthreads = par_cap_memory( nthreads, TB_MERGE_BYTES * sq_len( nseq, aseq ) );
 
 	memset( &c, 0, sizeof c );
 	c.o = o;
@@ -396,6 +414,7 @@ int tbfast_align( const tbfast_opts *o, const scoring *scpair, const scoring *sc
 	{
 		pairwise_opts po = o->pair;
 		po.store_localhom = constraint && po.store_localhom;
+		po.nthreads = par_cap_memory( par_nthreads( po.nthreads ), TB_PAIR_BYTES * (double)maxlen * maxlen );
 		pairwise_all( &po, scpair, nseq, seq, dist, lh );
 	}
 	if( lh )

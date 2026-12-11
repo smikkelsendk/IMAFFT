@@ -11,6 +11,11 @@
  * line: 0 or 1 = run in the calling thread, < 0 = one per online CPU. */
 int par_nthreads( int nthreads );
 
+/* nthreads (as par_nthreads returns it), lowered so that nthreads threads
+ * needing bytes_per_thread each fit in half of the physical memory (at
+ * least 1).  Unchanged where the memory size is unknown. */
+int par_cap_memory( int nthreads, double bytes_per_thread );
+
 /* Calls fn( ctx, tid, i ) for i = 0 .. n-1.  Items are handed out one at a
  * time in increasing order to nthreads workers (tid = 0 .. nthreads-1), so
  * per-thread scratch memory can be indexed by tid.  With nthreads <= 1 it
