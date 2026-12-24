@@ -38,6 +38,8 @@ the exact port IMAFFT grew out of. Please cite MAFFT for the algorithms.
   stages run in parallel and the output is still identical to the
   single-threaded result, for every N. (MAFFT's own threaded iterative
   refinement gives results that can vary between runs.)
+- **In the browser too.** [`web/`](web/) is a page around the WebAssembly
+  build, with an alignment viewer; the sequences stay on your computer.
 
 ## IMAFFT compared with CMAFFT (MAFFT-identical)
 
@@ -125,6 +127,15 @@ make                 # -> build/imafft (build/imafft.exe on Windows)
 - **Windows**: MSYS2, UCRT64 shell: `pacman -S make mingw-w64-ucrt-x86_64-gcc`,
   then `make` (a static `imafft.exe`). Or cross-compile on Linux with
   `make windows` (MinGW-w64 UCRT toolchain, e.g. Fedora's `ucrt64-gcc`).
+
+The web page needs [Emscripten](https://emscripten.org/) (tested with 7.0.5):
+
+```sh
+make web             # web/imafft-{st,mt}.{js,wasm}
+make serve           # serves web/ at http://127.0.0.1:8000 with the headers threads need
+```
+
+`web/` is then a static site; [web/README.md](web/README.md) has the details.
 
 Keep `-ffp-contract=off` (set in the Makefile) when changing flags: fused
 multiply-add, the default on ARM, changes the floating-point results and so
@@ -274,8 +285,9 @@ make test            # imafft-quirks: 164 corpus cases against tests/expected/
 make selftest        # imafft: the same cases against tests/expected-imafft/
 ```
 
-That needs nothing else. The deeper tests need the upstream sources and
-build (not in this repository):
+That needs nothing else. `make test-web` runs the `selftest` cases through
+the WebAssembly builds in Node.js (needs Emscripten). The deeper tests need
+the upstream sources and build (not in this repository):
 
 ```sh
 git clone https://gitlab.com/sysimm/mafft.git mafft-upstream

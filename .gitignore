@@ -9,3 +9,7 @@ __pycache__/
 bench
 /GuideTree
 /notes/
+# built by make web
+/web/imafft-*.js
+/web/imafft-*.wasm
+/web/version.js

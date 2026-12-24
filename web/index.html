@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IMAFFT Web: multiple sequence alignment in the browser</title>
+<meta name="description" content="IMAFFT multiple sequence alignment running locally in your browser (compiled to WebAssembly).">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23203a70'/%3E%3Crect x='3' y='4' width='3' height='2' fill='%2380a0f0'/%3E%3Crect x='7' y='4' width='6' height='2' fill='%2315c015'/%3E%3Crect x='3' y='7' width='6' height='2' fill='%23f09048'/%3E%3Crect x='10' y='7' width='3' height='2' fill='%2380a0f0'/%3E%3Crect x='3' y='10' width='2' height='2' fill='%23c048c0'/%3E%3Crect x='6' y='10' width='7' height='2' fill='%2315c015'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script src="coi.js"></script>
+</head>
+<body>
+<header class="top">
+	<div class="brand">
+		<span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>
+		<div>
+			<h1>IMAFFT <span>Web</span></h1>
+			<p>Iterative Multiple Alignment with Fast Fourier Transform, running locally in your browser</p>
+		</div>
+	</div>
+	<div class="top-right">
+		<a class="source" id="source-link" href="https://github.com/smikkelsendk/IMAFFT" rel="noopener" title="IMAFFT source code on GitHub">
+			<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+			<span id="source-text">Source</span>
+		</a>
+		<div class="engine" id="engine" title="">
+			<span class="dot"></span><span id="engine-text">Loading…</span>
+		</div>
+	</div>
+</header>
+
+<main>
+	<div class="setup">
+		<section class="panel" id="input-panel">
+			<h2><span class="step">1</span> Sequences</h2>
+			<div class="drop" id="drop">
+				<textarea id="input" spellcheck="false" autocomplete="off" placeholder="Paste sequences in FASTA format, or drop a file here.&#10;&#10;>seq1&#10;MKVLAAGIVGLLLA...&#10;>seq2&#10;MKVLSAGLVALLLA..."></textarea>
+				<div class="loaded" id="loaded" hidden>
+					<div><b id="loaded-name"></b><span id="loaded-size"></span></div>
+					<p>Large files are kept out of the text box. <button type="button" class="link" id="loaded-show">Show it anyway</button></p>
+				</div>
+				<div class="drop-hint">Drop file to load</div>
+			</div>
+			<div class="row between">
+				<div class="row">
+					<label class="btn"><input type="file" id="file" accept=".fa,.fas,.fasta,.faa,.fna,.ffn,.txt,.aln,.seq,text/plain" hidden>Open file…</label>
+					<button type="button" class="btn ghost" data-example="rhodopsin.fa">Protein example</button>
+					<button type="button" class="btn ghost" data-example="dna.fa">DNA example</button>
+					<button type="button" class="btn ghost" id="clear">Clear</button>
+				</div>
+				<p class="summary" id="summary">No sequences yet</p>
+			</div>
+		</section>
+
+		<section class="panel" id="options-panel">
+			<h2><span class="step">2</span> Options</h2>
+			<div class="grid">
+				<label class="field wide">Strategy
+					<select id="strategy">
+						<option value="auto">Auto: pick from the input size</option>
+						<option value="fftns2" selected>FFT-NS-2: fast progressive (default)</option>
+						<option value="fftns1">FFT-NS-1: fastest, one guide tree</option>
+						<option value="fftnsi">FFT-NS-i: progressive + refinement</option>
+						<option value="nwns2">NW-NS-2: progressive without FFT</option>
+						<option value="linsi">L-INS-i: most accurate, one domain (≲200 seqs)</option>
+						<option value="ginsi">G-INS-i: global homology, similar lengths</option>
+						<option value="einsi">E-INS-i: many unalignable regions</option>
+						<option value="parttree">PartTree: very many sequences</option>
+					</select>
+					<small id="strategy-help"></small>
+				</label>
+				<label class="field">Sequence type
+					<select id="seqtype">
+						<option value="">Detect</option>
+						<option value="--amino">Amino acid</option>
+						<option value="--nuc">Nucleotide</option>
+					</select>
+				</label>
+				<label class="field">Output format
+					<select id="format">
+						<option value="fasta">FASTA</option>
+						<option value="clustal">CLUSTAL</option>
+						<option value="phylip">PHYLIP</option>
+					</select>
+				</label>
+				<label class="field">Output order
+					<select id="order">
+						<option value="">Same as input</option>
+						<option value="--reorder">Aligned (guide tree)</option>
+					</select>
+				</label>
+				<label class="field" id="threads-field">Threads <output id="threads-out">1</output>
+					<input type="range" id="threads" min="1" max="1" value="1">
+				</label>
+			</div>
+
+			<details id="more">
+				<summary>More options</summary>
+				<div class="grid">
+					<label class="field">Refinement iterations
+						<select id="maxiterate">
+							<option value="">Strategy default</option>
+							<option value="0">0</option>
+							<option value="2">2</option>
+							<option value="16">16</option>
+							<option value="100">100</option>
+							<option value="1000">1000</option>
+						</select>
+					</label>
+					<label class="field">Gap opening (--op)
+						<input type="number" id="op" step="0.01" min="0" placeholder="1.53">
+					</label>
+					<label class="field">Gap offset (--ep)
+						<input type="number" id="ep" step="0.01" min="0" placeholder="0.0">
+					</label>
+					<label class="field">Amino-acid matrix
+						<select id="matrix">
+							<option value="">BLOSUM62</option>
+							<option value="--bl 30">BLOSUM30</option>
+							<option value="--bl 45">BLOSUM45</option>
+							<option value="--bl 80">BLOSUM80</option>
+							<option value="--jtt 100">JTT PAM100</option>
+							<option value="--jtt 200">JTT PAM200</option>
+							<option value="--tm 100">Transmembrane PAM100</option>
+							<option value="--tm 200">Transmembrane PAM200</option>
+						</select>
+					</label>
+					<label class="field">Nucleotide scoring
+						<select id="kimura">
+							<option value="">200PAM (default)</option>
+							<option value="--kimura 1">Kimura 1PAM</option>
+							<option value="--kimura 20">Kimura 20PAM</option>
+						</select>
+					</label>
+					<label class="field">Reverse complements
+						<select id="direction">
+							<option value="">Keep as given</option>
+							<option value="--adjustdirection">Adjust direction (fast)</option>
+							<option value="--adjustdirectionaccurately">Adjust direction (accurate)</option>
+						</select>
+					</label>
+				</div>
+				<div class="checks">
+					<label><input type="checkbox" id="treeout"> Write the guide tree (--treeout)</label>
+					<label><input type="checkbox" id="preservecase"> Keep upper/lower case</label>
+					<label><input type="checkbox" id="anysymbol"> Allow any symbol (--anysymbol)</label>
+				</div>
+				<label class="field">Extra command-line options
+					<input type="text" id="extra" spellcheck="false" placeholder="e.g. --6merpair --retree 1" autocomplete="off">
+				</label>
+			</details>
+
+			<details id="add">
+				<summary>Add sequences to an existing alignment</summary>
+				<p class="hint">The sequences in step 1 are then the existing alignment; the ones below are aligned to it.</p>
+				<div class="grid">
+					<label class="field">Mode
+						<select id="addmode">
+							<option value="">Off</option>
+							<option value="--add">Full-length sequences (--add)</option>
+							<option value="--addfragments">Fragments (--addfragments)</option>
+							<option value="--addlong">Long sequences (--addlong)</option>
+							<option value="--addfull">Full-length, accurate (--addfull)</option>
+						</select>
+					</label>
+					<div class="checks inline">
+						<label><input type="checkbox" id="keeplength"> Keep alignment length (--keeplength)</label>
+						<label><input type="checkbox" id="mapout"> Write insertion map (--mapout)</label>
+					</div>
+				</div>
+				<textarea id="addinput" spellcheck="false" autocomplete="off" placeholder="New sequences (FASTA)"></textarea>
+				<div class="row between">
+					<label class="btn small"><input type="file" id="addfile" hidden>Open file…</label>
+					<p class="summary" id="addsummary"></p>
+				</div>
+			</details>
+
+			<div class="cmd"><span>$</span> <code id="cmd"></code></div>
+
+			<div class="row run">
+				<button type="button" class="btn primary" id="run" disabled>Align</button>
+				<button type="button" class="btn" id="cancel" hidden>Cancel</button>
+				<span class="status" id="status"></span>
+			</div>
+			<details class="log" id="log-box" hidden>
+				<summary>Progress log</summary>
+				<pre id="log"></pre>
+			</details>
+		</section>
+	</div>
+
+	<section class="panel" id="result" hidden>
+		<div class="result-head">
+			<h2><span class="step">3</span> Alignment</h2>
+			<p class="summary" id="result-summary"></p>
+		</div>
+		<div class="toolbar">
+			<div class="row">
+				<label class="field inline">Colour
+					<select id="scheme">
+						<option value="auto">By residue type</option>
+						<option value="clustal">Clustal (amino acids)</option>
+						<option value="nucleotide">Nucleotide</option>
+						<option value="hydrophobicity">Hydrophobicity</option>
+						<option value="identity">Identity to consensus</option>
+						<option value="none">None</option>
+					</select>
+				</label>
+				<div class="zoom" role="group" aria-label="Zoom">
+					<button type="button" class="btn small" id="zoom-out" title="Zoom out (-)">−</button>
+					<button type="button" class="btn small" id="zoom-in" title="Zoom in (+)">+</button>
+				</div>
+				<form class="goto" id="goto">
+					<label class="field inline">Column <input type="number" id="goto-col" min="1" placeholder="1"></label>
+				</form>
+			</div>
+			<div class="row" id="downloads"></div>
+		</div>
+		<div id="viewer"></div>
+		<p class="hint">Hover for details · click names to highlight rows · scroll with the wheel (Shift for sideways) · drag the corner to resize</p>
+	</section>
+
+	<section class="panel" id="error" hidden>
+		<h2>The alignment failed</h2>
+		<pre id="error-text"></pre>
+	</section>
+</main>
+
+<footer>
+	<p><b>Your sequences never leave your computer:</b> the aligner runs in this page as WebAssembly. Results are those of the native <code>imafft</code>.</p>
+	<p>IMAFFT is derived from <a href="https://mafft.cbrc.jp/alignment/software/" rel="noopener">MAFFT</a> 7.526 (BSD licence), but its alignments can differ from MAFFT's (<a href="https://github.com/smikkelsendk/IMAFFT#differences-from-mafft" rel="noopener">where and why</a>); it is an independent project, not an official MAFFT release. For output identical to MAFFT's, use <a href="https://github.com/smikkelsendk/CMAFFT" rel="noopener">CMAFFT</a>. Please cite MAFFT for the algorithms: Katoh &amp; Standley 2013, <i>Mol. Biol. Evol.</i> 30:772-780. <button type="button" class="link" id="view-only">Open an existing alignment in the viewer</button></p>
+	<p class="build" id="build-info">This page runs <a href="https://github.com/smikkelsendk/IMAFFT" rel="noopener">IMAFFT</a> compiled to WebAssembly.</p>
+	<input type="file" id="view-file" hidden>
+</footer>
+
+<script src="version.js"></script>
+<script src="formats.js"></script>
+<script src="viewer.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
